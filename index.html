@@ -158,6 +158,7 @@ ul{padding-left:20px;margin:4px 0}
 </main>
 <dialog id="dlg"><p id="dlgmsg"></p><div class="row" style="justify-content:flex-end"><button id="dlgno">取消</button><button id="dlgyes" class="pri">確定</button></div></dialog>
 <input type="file" id="file" accept=".json,application/json" hidden>
+<input type="file" id="sheetfile" accept=".pdf,.xlsx,.json" hidden>
 <input type="file" id="listfile" accept=".xlsx,.csv,text/csv" hidden>
 <script>
 'use strict';
@@ -284,10 +285,14 @@ async function shStart(){
       listening = true;
       SH.db.collection('case').onSnapshot(q => shCases(q.docs), fail);
       SH.db.doc('cfg/chart').onSnapshot(d => {
-        let c = null; try { if (d.exists) { if (sent.has(d.data().s) || chartTimer) return; c = JSON.parse(d.data().s); } } catch (e) {}
+        let c = null; try { if (d.exists) { if (sent.has(d.data().s) || timers.has('main')) return; c = JSON.parse(d.data().s); } } catch (e) {}
         c = fixHead(validChart(c) ? c : BASE_CHART && copy(BASE_CHART));
-        if (c && JSON.stringify(c) !== JSON.stringify(C) && !d.metadata?.hasPendingWrites) { C = c; store.chart = c; undoS = []; redoS = []; csel.clear(); esel = null; if (tab === 'chart') shRender(); }
+        if (c && !same(c, store.chart) && !d.metadata?.hasPendingWrites) { store.chart = c; if (sheet === 'main') { C = c; undoS = []; redoS = []; csel.clear(); esel = null; } if (tab === 'chart' || tab === 'list') shRender(); }
       }, fail);
+      SH.db.doc('cfg/charts').onSnapshot(d => {
+        let m = {}; try { if (d.exists) m = JSON.parse(d.data().s); } catch (e) {}
+        if (!same(m, store.list || {})) { store.list = m; if (['list','trash','chart'].includes(tab)) shRender(); }
+      }, () => {});
       SH.db.doc('cfg/opts').onSnapshot(d => {
         let o = {}; try { if (d.exists) o = JSON.parse(d.data().s); } catch (e) {}
         if (!same(o, store.opts || {})) { store.opts = o; if (tab === 'opts' || tab === 'record') shRender(); }
@@ -361,7 +366,7 @@ function setFlow(f){
 }
 
 /* ---------- 案件狀態 ---------- */
-let editing = false, linking = null, dragged = false, tab = 'cases', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
+let editing = false, linking = null, dragged = false, tab = 'list', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
 const theCase = () => store.cases.find(c => c.id === cur && !c.deleted);
 const stepOf = (c,id) => c.steps[id] || (c.steps[id] = {f:{}});
 function states(c){
@@ -430,22 +435,102 @@ function render(){
   if (tab !== 'flow') { editing = false; linking = null; }
   if ((tab === 'flow' || tab === 'record') && !theCase()) tab = 'cases';
   const waitingN = isMgr() ? SH.reqs.filter(r => !SH.roles[r.id] && r.id !== SH.uid).length : 0;
-  const tabs = [['cases','📋','案件清單'], ['chart','🧭','流程圖'], ['stats','📊','統計分析'], ['trash','🗑️','最近刪除'], ['opts','⚙️','常用選項'],
+  const uc = useCases();
+  const tabs = [['list','📋','流程圖清單'], ...(uc ? [['cases','📁','案件清單'], ['stats','📊','統計分析'], ['opts','⚙️','常用選項']] : []), ['trash','🗑️','最近刪除'],
     ...(isMgr() ? [['team','👥','人員設定' + (waitingN ? '（' + waitingN + '）' : '')]] : []), ['help','❔','使用說明']];
-  if (!['flow','record',...tabs.map(t => t[0])].includes(tab)) tab = 'cases';
-  const on = tab === 'flow' || tab === 'record' ? 'cases' : tab;
+  if (!['chart', ...(uc ? ['flow','record'] : []), ...tabs.map(t => t[0])].includes(tab)) tab = 'list';
+  const on = tab === 'flow' || tab === 'record' ? 'cases' : tab === 'chart' ? 'list' : tab;
   $('tabs').innerHTML = `<div class="sbrand"><span class="bname">Casevoras</span><small>ORDER FLOW TOOLS</small></div><div class="slab">工作台</div>`
     + tabs.map(([k,i,l]) => `<button data-tab="${k}" class="${k === on ? 'on' : ''}"><span class="ic">${i}</span>${l}</button>`).join('')
     + `<div class="sfoot">${SH.on ? '共用資料模式' : '本機資料模式'}${F.version ? '<br>流程版本 ' + esc(F.version) : ''}</div>`;
-  $('honest').hidden = !['cases','help'].includes(tab);
-  ({chart:viewChart, cases:viewCases, stats:viewStats, trash:viewTrash, opts:viewOpts, flow:viewFlow, record:viewRecord, team:viewTeam, help:viewHelp})[tab]();
+  $('honest').hidden = !['list','cases','help'].includes(tab);
+  ({list:viewList, chart:viewChart, cases:viewCases, stats:viewStats, trash:viewTrash, opts:viewOpts, flow:viewFlow, record:viewRecord, team:viewTeam, help:viewHelp})[tab]();
   if ((tab === 'flow' && !editing) || tab === 'record') $('view').insertAdjacentHTML('afterbegin', caseBar());
   if (SH.on) $('honest').innerHTML = `共用資料存在 claude.ai（Anthropic 的伺服器），分享名單上的人看得到、不送給 AI。你的身分：<b>${role === 'owner' ? '管理者' : ROLE_T[role]}</b>`;
   if (!canWrite()) {
     $('view').querySelectorAll('input:not(.flt),textarea,select:not(.flt)').forEach(e => e.disabled = true);
-    $('view').querySelectorAll('[data-opt],[data-act=finish],[data-act=undo],[data-act=new],[data-act=del],[data-act=edit],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=savecase],[data-act=bulkdel],[data-act=implist],[data-act=close-case],[data-act=addopt2],[data-act=rmopt],.casebar .muted').forEach(e => e.remove());
+    $('view').querySelectorAll('[data-opt],[data-act=finish],[data-act=undo],[data-act=new],[data-act=del],[data-act=edit],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=savecase],[data-act=bulkdel],[data-act=implist],[data-act=close-case],[data-act=addopt2],[data-act=rmopt],[data-act=newsheet],[data-act=impsheet],[data-act=delsheet],[data-act=unsheet],[data-act=purgesheet],.casebar .muted').forEach(e => e.remove());
   }
   if (tab !== 'chart' && !canSet()) $('view').querySelectorAll('[data-act=edit],[data-act=del],[data-act=restore],[data-act=backup],[data-act=flow],[data-act=upload],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=bulkdel],[data-act=implist],[data-act=addopt2],[data-act=rmopt]').forEach(e => e.remove());
+}
+
+/* ---------- 多張流程圖 ---------- */
+/* 'main' 是原本那一張（claude.ai 版內建、或匯入設定檔的那張），其他每張各存一份 */
+let sheet = 'main';
+const timers = new Map(), watched = new Set();
+const chartPath = id => id === 'main' ? 'cfg/chart' : 'cfg/chart_' + id;
+const useCases = () => { try { return localStorage.getItem(KEY + '.cases') === '1'; } catch (e) { return false; } };
+const mainName = () => F.title && F.title !== DEFAULT_FLOW.title ? F.title : '流程圖';
+const sheetName = id => store.list?.[id]?.name || (id === 'main' ? mainName() : '流程圖');
+function sheets(){
+  const m = {...(store.list?.main || store.chart || BASE_CHART ? {main:{}} : {}), ...store.list};   /* 原本那張排第一 */
+  return Object.entries(m).filter(([,v]) => !v.purged).map(([id,v]) => ({...v, id, name:sheetName(id)}));
+}
+function setMeta(id, patch){
+  if (!canSet()) return;
+  (store.list || (store.list = {}))[id] = {...store.list[id], ...patch};
+  if (SH.on) SH.db.doc('cfg/charts').set({s:JSON.stringify(store.list)}).catch(shError); else save();
+}
+function watchSheet(id){
+  if (!SH.on || id === 'main' || watched.has(id)) return;
+  watched.add(id);
+  SH.db.doc(chartPath(id)).onSnapshot(d => {
+    if (!d.exists) return;
+    let c = null; try { if (sent.has(d.data().s) || timers.has(id)) return; c = JSON.parse(d.data().s); } catch (e) {}
+    if (!validChart(c) || d.metadata?.hasPendingWrites || same(c, store.sheets?.[id])) return;
+    (store.sheets || (store.sheets = {}))[id] = fixHead(c);
+    if (sheet === id) { C = c; undoS = []; redoS = []; csel.clear(); esel = null; if (tab === 'chart') shRender(); }
+  }, () => {});
+}
+function openSheet(id){
+  sheet = id; C = null; undoS = []; redoS = []; csel.clear(); esel = null; cpos = [0,0]; cz = 1; headEdit = false; placing = null; tab = 'chart';
+  watchSheet(id); render();
+}
+function freshId(){ return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function uniqueName(base){
+  const used = new Set(sheets().map(x => x.name)); let n = base, i = 2;
+  while (used.has(n)) n = base + ' ' + i++;
+  return n;
+}
+function newSheet(){
+  if (!canSet()) return;
+  const id = freshId();
+  setMeta(id, {name:uniqueName('新流程圖'), updated:today()});
+  openSheet(id);
+  C = {app:'casevora-chart', v:1, hv:2, edges:[], nodes:[{id:'s1', t:'rect', x:80, y:80, w:90, h:36, fs:8, text:'開始'}]};
+  saveChart(); render();
+}
+async function importSheet(file){
+  if (!canSet()) return;
+  const id = freshId();
+  openSheet(id);
+  await importChart(file);
+  if (C) setMeta(id, {name:uniqueName(file.name.replace(/\.[^.]+$/,'')), updated:today()});
+  else { sheet = 'main'; tab = 'list'; }
+  render();
+}
+/* 共用模式：備份前把還沒打開過的圖讀下來 */
+async function loadSheets(){
+  if (!SH.on) return;
+  for (const x of sheets()) {
+    if (x.id === 'main' || store.sheets?.[x.id]) continue;
+    try { const r = await SH.db.doc(chartPath(x.id)).get(); if (r.exists) (store.sheets || (store.sheets = {}))[x.id] = JSON.parse(r.data().s); } catch (e) {}
+  }
+}
+async function purgeSheet(id){
+  if (!canSet() || !await ask('永久刪除「' + sheetName(id) + '」？刪掉無法復原。')) return;
+  if (id === 'main') { store.chart = null; store.baseChart = null; if (!SH.on) BASE_CHART = null; } else if (store.sheets) delete store.sheets[id];
+  if (SH.on) SH.db.doc(chartPath(id)).delete().catch(() => {});
+  if (sheet === id) { sheet = 'main'; C = null; }
+  setMeta(id, {purged:1, name:''}); render();
+}
+function viewList(){
+  const rows = sheets().filter(x => !x.deleted), ed = canSet();
+  $('view').innerHTML = `<div class="phead"><h1>流程圖清單</h1><div class="row noprint">${ed ? '<button class="pri" data-act="newsheet">＋ 新增流程圖</button><button data-act="impsheet">📥 匯入成新流程圖</button><button data-act="backup">下載備份</button><button data-act="restore">匯入備份</button>' : ''}</div></div>
+    <div class="card"><b>共 ${rows.length} 張</b>${rows.map(x => `<div class="lcard done"><div class="lbody"><button class="ti" data-sheet="${esc(x.id)}">${esc(x.name)}</button>${x.updated ? `<div class="meta"><span>更新：${esc(x.updated)}</span></div>` : ''}
+      <div class="lfoot"><button data-sheet="${esc(x.id)}">打開</button>${ed ? `<button class="warn" data-act="delsheet" data-id="${esc(x.id)}">刪除</button>` : ''}</div></div></div>`).join('')
+      || '<p class="muted">還沒有流程圖。按「📥 匯入成新流程圖」選 PDF 或 Excel，或按「＋ 新增流程圖」從空白開始。</p>'}</div>
+    <label class="selall noprint"><input type="checkbox" class="flt" id="usecases" ${useCases() ? 'checked' : ''}>顯示案件功能（案件清單、統計分析）</label>`;
 }
 
 /* ---------- 案件清單 ---------- */
@@ -520,7 +605,9 @@ function drawList(){
 }
 function viewTrash(){
   const bin = store.cases.filter(c => c.deleted).reverse();
-  $('view').innerHTML = `<div class="phead"><h1>最近刪除</h1></div><div class="card">${bin.map(c => `<div class="row sline"><span class="grow"><b>${esc(cname(c))}</b> <span class="muted">${esc(c.no || '')}　刪除於 ${esc(c.deleted)}</span></span>${canSet() ? `<button data-act="undelete" data-id="${esc(c.id)}">還原</button><button class="warn" data-act="purge" data-id="${esc(c.id)}">永久刪除</button>` : ''}</div>`).join('') || '<p class="muted">沒有刪除的案件。</p>'}</div>`;
+  const gone = sheets().filter(x => x.deleted);
+  $('view').innerHTML = `<div class="phead"><h1>最近刪除</h1></div><div class="card"><h2>流程圖</h2>${gone.map(x => `<div class="row sline"><span class="grow"><b>${esc(x.name)}</b> <span class="muted">刪除於 ${esc(x.deleted)}</span></span>${canSet() ? `<button data-act="unsheet" data-id="${esc(x.id)}">還原</button><button class="warn" data-act="purgesheet" data-id="${esc(x.id)}">永久刪除</button>` : ''}</div>`).join('') || '<p class="muted">沒有刪除的流程圖。</p>'}</div>
+  <div class="card" ${useCases() || bin.length ? '' : 'hidden'}><h2>案件</h2>${bin.map(c => `<div class="row sline"><span class="grow"><b>${esc(cname(c))}</b> <span class="muted">${esc(c.no || '')}　刪除於 ${esc(c.deleted)}</span></span>${canSet() ? `<button data-act="undelete" data-id="${esc(c.id)}">還原</button><button class="warn" data-act="purge" data-id="${esc(c.id)}">永久刪除</button>` : ''}</div>`).join('') || '<p class="muted">沒有刪除的案件。</p>'}</div>`;
 }
 
 /* ---------- 統計分析 ---------- */
@@ -746,7 +833,8 @@ function panel(c, st){
 /* 套用流程設定檔（含原版版面流程圖） */
 function useFlow(d){
   if (validChart(d.chart)) { store.baseChart = BASE_CHART = d.chart; store.chart = null; C = null; }
-  delete d.chart; store.flow = d; store.orig = copy(d); setFlow(d); cur = sel = null; tab = C || BASE_CHART ? 'chart' : 'cases';
+  delete d.chart; store.flow = d; store.orig = copy(d); setFlow(d); cur = sel = null; sheet = 'main'; C = null; tab = 'list';
+  if (store.list?.main) setMeta('main', {deleted:'', purged:0});
 }
 async function binCase(id){
   const c = store.cases.find(c => c.id === id); if (!c) return;
@@ -777,10 +865,16 @@ function recordHTML(c){
 function viewHelp(){
   const sec = (t, items, open) => `<details ${open ? 'open' : ''}><summary>${t}</summary><ul>${items.filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
   $('view').innerHTML = `<div class="phead"><h1>使用說明</h1></div><div class="card guide">
+  ${sec('流程圖清單（首頁）', [
+    '列出所有流程圖，點名稱就打開。',
+    '「📥 匯入成新流程圖」選 PDF 或 Excel，檔名就是流程圖名稱；「＋ 新增流程圖」從空白開始。',
+    '打開後最上面的名稱可以直接改。',
+    '「刪除」的會放到「最近刪除」，可以還原。',
+    '「案件清單、統計分析」預設收起來，要用時勾清單下方的「顯示案件功能」。以下第一到七節和案件有關的部分，勾了才看得到。'], true)}
   ${sec('一、第一次使用（照這個順序）', [
     '「常用選項」先加常用的客戶、品項、負責人（可以略過）。',
     '有現成清單：「案件清單」按「📥 匯入清單」。沒有：按「＋ 新增案件」。',
-    '「流程圖」匯入你的 PDF 或 Excel 流程圖。',
+    '「流程圖清單」匯入你的 PDF 或 Excel 流程圖。',
     IN_CLAUDE ? '要給同事用：右上角「分享」邀請，對方打開一次後到「人員設定」選身分。' : '這個網址版資料只在本機，記得定期「下載備份」。'], true)}
   ${sec('二、案件清單', [
     '上面四個數字：未結案、逾期、本月新增、已結案，點一下就篩出那一類。',
@@ -981,7 +1075,7 @@ document.addEventListener('pointerdown', e => {
 /* ---------- 流程圖（依原稿版面，可改字、移動、拉線、匯出匯入） ---------- */
 const SHAPES = {rect:'步驟', doc:'文件', multi:'多份文件', dia:'判斷', cyl:'資料／貨品', circ:'接點', text:'文字'};
 const FILLS = ['#ff0000','#ed7d31','#ffff00','#008000','#a9d08e','#5b9bd5','#9bcbff','#4472c4','#ff00ff','#ffc7ce','#d9d9d9','#ffffff'];
-let C = null, BASE_CHART = null, cz = 1, csel = new Set(), esel = null, undoS = [], redoS = [], clip = [], cpos = [0,0], chartTimer = null, toolsOpen = innerWidth > 700;
+let C = null, BASE_CHART = null, cz = 1, csel = new Set(), esel = null, undoS = [], redoS = [], clip = [], cpos = [0,0], toolsOpen = innerWidth > 700;
 const validChart = c => c && c.app === 'casevora-chart' && Array.isArray(c.nodes) && Array.isArray(c.edges) && c.nodes.length
   && c.nodes.every(n => /^[\w-]+$/.test(n.id) && [n.x,n.y,n.w,n.h].every(Number.isFinite) && typeof n.text === 'string' && (!n.fill || /^#[0-9a-f]{6}$/i.test(n.fill)))
   && c.edges.every(e => /^[\w-]+$/.test(e.id) && Array.isArray(e.pts) && e.pts.length > 1 && e.pts.every(p => p.every(Number.isFinite)) && (!e.color || /^#[0-9a-f]{6}$/i.test(e.color)));
@@ -1158,8 +1252,14 @@ function chartChange(fn){
   saveChart(); drawChart();
 }
 function saveChart(){
-  store.chart = C; save();
-  if (SH.on) { clearTimeout(chartTimer); chartTimer = setTimeout(() => { chartTimer = null; const s = JSON.stringify(C); sent.add(s); if (sent.size > 30) sent.delete(sent.values().next().value); SH.db.doc('cfg/chart').set({s}).catch(shError); }, 700); }
+  const id = sheet, data = C;
+  if (id === 'main') store.chart = data; else (store.sheets || (store.sheets = {}))[id] = data;
+  if (store.list?.[id] && store.list[id].updated !== today()) setMeta(id, {updated:today()});
+  save();
+  if (SH.on) {
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(() => { timers.delete(id); const s = JSON.stringify(data); sent.add(s); if (sent.size > 30) sent.delete(sent.values().next().value); SH.db.doc(chartPath(id)).set({s}).catch(shError); }, 700));
+  }
 }
 function history_(from, to){
   if (!canSet() || !from.length) return;
@@ -1229,10 +1329,10 @@ function stickHead(){
   const box = $('cbox'), head = $('chead'); if (box && head) head.style.visibility = box.scrollTop > 20*cz ? 'visible' : 'hidden';
 }
 function viewChart(){
-  if (!C) C = fixHead(validChart(store.chart) ? store.chart : BASE_CHART && copy(BASE_CHART));
+  if (!C) C = fixHead(sheet !== 'main' ? (validChart(store.sheets?.[sheet]) ? store.sheets[sheet] : null) : validChart(store.chart) ? store.chart : BASE_CHART && copy(BASE_CHART));
   const ed = canSet();
   const b = (a, t, cls='') => `<button data-c="${a}" class="${cls}">${t}</button>`;
-  $('view').innerHTML = `<div class="ctools noprint">
+  $('view').innerHTML = `<div class="row noprint" style="margin-bottom:8px"><button data-tab="list">← 流程圖清單</button><input class="flt grow" style="width:auto;font-weight:700" id="sheetname" aria-label="流程圖名稱" value="${esc(sheetName(sheet))}" ${ed ? '' : 'disabled'}></div><div class="ctools noprint">
     ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, '＋' + t)).join('')}</div>
     <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}<label class="sw2">字體 <input type="number" id="cfs" min="4" max="100" step="1" inputmode="numeric" placeholder="大小"></label>${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div>
     <div class="row">底色：${FILLS.map(c => `<button data-c="fill:${c}" class="sw" style="background:${c}" aria-label="底色 ${c}"></button>`).join('')}${b('fill:','無色')}<label class="sw2">自選 <input type="color" id="cfill" value="#ffd966"></label></div>
@@ -1387,12 +1487,13 @@ async function chartAct(a){
   }
   if (act === 'big') return setBig(!big);
   if (act === 'reset') {
+    if (sheet !== 'main') return say('這張圖沒有原稿可以還原，請用「復原」。');
     if (!BASE_CHART) return say('找不到原稿，請重新匯入流程設定檔。');
     if (!await ask('放棄對流程圖的修改，回到原稿？（可按復原救回）')) return;
     return chartChange(() => { C = copy(BASE_CHART); csel.clear(); esel = null; });
   }
   if (act === 'import') { const f = $('cfile'); f.value = ''; f.onchange = () => f.files[0] && importChart(f.files[0]); return f.click(); }
-  const name = '接單流程圖_' + today();
+  const name = sheetName(sheet).replace(/[\\/:*?"<>|]/g,'_') + '_' + today();
   try {
     if (act === 'json') return download(name + '.json', JSON.stringify(C), 'application/json');
     if (act === 'xlsx') return download(name + '.xlsx', toXlsx(), 'application/octet-stream');
@@ -1965,7 +2066,7 @@ async function importChart(file){
       }
     } else {
       const d = JSON.parse(await file.text());
-      if (d.app === 'casevora-flow' && !store.flow && !EMBEDDED_FLOW && validFlow(d)) { useFlow(d); save(); return render(); }
+      if (d.app === 'casevora-flow' && sheet === 'main' && !store.flow && !EMBEDDED_FLOW && validFlow(d)) { useFlow(d); save(); return render(); }
       c = d.app === 'casevora-flow' ? d.chart : d;
     }
   } catch (e) { drawChart(); return say('讀不懂這個檔案。\n' + (e.message || '')); }
@@ -1974,7 +2075,7 @@ async function importChart(file){
   if (C && !await ask(`讀到 ${c.nodes.length} 個框、${c.edges.length} 條線，取代目前的流程圖？（可按復原救回）`)) return;
   c.hv = 2; straighten(c);
   if (SH.on && JSON.stringify(c).length > 250000) return say('這張圖太大，超過共用資料的上限。');
-  if (!BASE_CHART) store.baseChart = BASE_CHART = copy(c);
+  if (sheet === 'main' && !BASE_CHART) store.baseChart = BASE_CHART = copy(c);
   if (!C) { C = c; saveChart(); render(); return chartAct('fit'); }
   chartChange(() => { C = c; csel.clear(); esel = null; });
   chartAct('fit');
@@ -2007,7 +2108,14 @@ $('file').onchange = async e => {
     const same = d.cases.filter(n => store.cases.some(c => c.id === n.id)).length;
     if (!await ask('備份檔有 ' + d.cases.length + ' 件案件，其中 ' + same + ' 件與現有案件相同，會以備份檔覆蓋。要匯入嗎？')) return;
     if (validFlow(d.flow) && await ask('備份檔裡也有流程圖。要一併換成備份檔的流程嗎？')) { store.flow = d.flow; setFlow(d.flow); if (SH.on) saveSharedFlow(d.flow); }
-    if (validChart(d.chart) && await ask('備份檔裡也有流程圖（原版版面）。要一併換成備份檔的版本嗎？')) { C = d.chart; saveChart(); }
+    if (validChart(d.chart) && await ask('備份檔裡也有流程圖（原版版面）。要一併換成備份檔的版本嗎？')) { sheet = 'main'; C = d.chart; saveChart(); }
+    for (const [id, m] of Object.entries(d.list || {})) {
+      if (!/^\w+$/.test(id) || !m || typeof m !== 'object') continue;
+      const c = d.sheets?.[id];
+      if (id !== 'main') { if (!validChart(c)) continue; sheet = id; C = c; saveChart(); }
+      setMeta(id, {name:String(m.name || '').slice(0,60), updated:String(m.updated || today()), deleted:String(m.deleted || ''), purged:m.purged ? 1 : 0});
+    }
+    sheet = 'main'; C = null;
     if (d.opts && typeof d.opts === 'object') { OPTS.forEach(([k]) => { if (Array.isArray(d.opts[k])) (store.opts || (store.opts = {}))[k] = [...new Set([...optList(k), ...d.opts[k].map(String)])]; }); if (SH.on) SH.db.doc('cfg/opts').set({s:JSON.stringify(store.opts)}).catch(shError); }
     d.cases.forEach(n => { const i = store.cases.findIndex(c => c.id === n.id); if (i < 0) store.cases.push(n); else store.cases[i] = n; });
   }
@@ -2034,6 +2142,12 @@ document.addEventListener('click', async e => {
   if (['edit','editdone','addnode','mv','link','delarrow','rev','addopt','delopt','delnode','exportflow','resetflow'].includes(d.act)) return editAct(d);
   if (d.tab) { tab = d.tab; panelOpen = false; render(); }
   else if (d.case) { cur = d.case; sel = null; tab = 'flow'; panelOpen = false; render(); }
+  else if (d.sheet) openSheet(d.sheet);
+  else if (d.act === 'newsheet') newSheet();
+  else if (d.act === 'impsheet') { $('sheetfile').value = ''; $('sheetfile').click(); }
+  else if (d.act === 'delsheet') { if (canSet() && await ask('刪除「' + sheetName(d.id) + '」？可以在「最近刪除」還原。')) { setMeta(d.id, {deleted:today(), name:sheetName(d.id)}); render(); } }
+  else if (d.act === 'unsheet') { setMeta(d.id, {deleted:''}); render(); }
+  else if (d.act === 'purgesheet') await purgeSheet(d.id);
   else if (d.edit) { cur = d.edit; sel = null; tab = 'record'; render(); }
   else if (d.page) { page += +d.page; drawList(); }
   else if (d.kpi) { Object.assign(filt, {q:'', status:'open', year:'', month:'', unit:''}); if (d.kpi === 'month') { filt.status = ''; filt.year = today().slice(0,4); filt.month = today().slice(5,7); } else filt.status = d.kpi; page = 0; render(); }
@@ -2067,7 +2181,7 @@ document.addEventListener('click', async e => {
     save(); const b = e.target.closest('button');
     if (!saveFailed) { b.textContent = '✓ 已儲存'; setTimeout(() => b.textContent = '💾 儲存', 1500); }
   }
-  else if (d.act === 'backup') download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases, flow:F, chart:C || store.chart || undefined, opts:store.opts}), 'application/json');
+  else if (d.act === 'backup') { await loadSheets(); download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases, flow:F, chart:store.chart || BASE_CHART || undefined, list:store.list, sheets:store.sheets, opts:store.opts}), 'application/json'); }
   else if (d.act === 'restore') pick('backup');
   else if (d.act === 'flow') pick('flow');
   else if (d.act === 'print') print();
@@ -2076,11 +2190,14 @@ document.addEventListener('click', async e => {
     download('接單紀錄_' + name + '_' + today() + '.html', `<!DOCTYPE html><meta charset="utf-8"><title>${esc(name)}</title><body style="font-family:sans-serif;max-width:800px;margin:20px auto;line-height:1.6"><p>${F.caseFields.map(f => esc(f) + '：' + esc(c.info[f])).join('　')}</p>${recordHTML(c)}</body>`, 'text/html');
   }
 });
+$('sheetfile').onchange = e => { const f = e.target.files[0]; if (f) importSheet(f); };
 $('listfile').onchange = e => { const f = e.target.files[0]; if (f) importList(f); };
 document.addEventListener('input', e => { if (e.target.id === 'fq') { filt.q = e.target.value; page = 0; drawList(); } });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.flt) { filt[t.dataset.flt] = t.value; page = 0; drawList(); }
+  if (t.id === 'usecases') { try { localStorage.setItem(KEY + '.cases', t.checked ? '1' : '0'); } catch (e) {} render(); }
+  else if (t.id === 'sheetname') { const v = t.value.trim(); if (v) setMeta(sheet, {name:v.slice(0,60)}); else t.value = sheetName(sheet); }
+  else if (t.dataset.flt) { filt[t.dataset.flt] = t.value; page = 0; drawList(); }
   else if (t.id === 'styear') { stYear = t.value; render(); }
   else if (t.dataset.pick) { t.checked ? picked.add(t.dataset.pick) : picked.delete(t.dataset.pick); drawList(); }
   else if (t.id === 'selall') { filtered().slice(page * PAGE, page * PAGE + PAGE).forEach(x => t.checked ? picked.add(x.c.id) : picked.delete(x.c.id)); drawList(); }
