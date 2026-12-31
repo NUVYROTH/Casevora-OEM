@@ -938,7 +938,8 @@ function viewHelp(){
     '打字會自動儲存，也可以按「💾 儲存」。'])}
   ${sec('五、流程圖（原版版面）', [
     '匯入：PDF（要從 Excel、Word 等匯出的，掃描或拍照讀不到）、Excel（框要是「圖案」）、本工具圖檔。匯入後請對照原稿檢查線有沒有接錯。',
-    '新增：先按「＋步驟」等按鈕，再點圖上要放的位置。位置不夠按「↕ 插入空白」。',
+    '新增圖案：「編輯工具」裡按作業、判斷、表單／文件、一式兩聯、多表單、流動方向、文字方塊、貨物、接點，再點圖上要放的位置，放好就能直接打字。位置不夠用「↕ 插入空白」。',
+    '單獨的流動方向箭頭：拖線可移動，拖藍點可改長度和方向。要接兩個框，改用框上的藍點拉線。',
     '連點兩下框改字（手機：選取後按「✎ 改字」）。拖曳框可移動；選一個框後從藍點拖到另一框就是新箭頭。',
     '字體大小：點框後在「字體」欄打數字。底色在「編輯工具」裡選。按錯用「復原」或 Ctrl+Z。',
     '匯出：PDF、Word、圖片、Excel、圖檔。「⛶ 放大畫面」可看大圖。',
@@ -1112,7 +1113,7 @@ document.addEventListener('pointerdown', e => {
 });
 
 /* ---------- 流程圖（依原稿版面，可改字、移動、拉線、匯出匯入） ---------- */
-const SHAPES = {rect:'步驟', doc:'文件', multi:'多份文件', dia:'判斷', cyl:'資料／貨品', circ:'接點', text:'文字'};
+const SHAPES = {rect:'作業', dia:'判斷', doc:'表單／文件', multi2:'一式兩聯', multi:'多表單', arrow:'流動方向', text:'文字方塊', cyl:'貨物', circ:'接點'};
 const FILLS = ['#ff0000','#ed7d31','#ffff00','#008000','#a9d08e','#5b9bd5','#9bcbff','#4472c4','#ff00ff','#ffc7ce','#d9d9d9','#ffffff'];
 let C = null, BASE_CHART = null, cz = 1, csel = new Set(), esel = null, undoS = [], redoS = [], clip = [], cpos = [0,0], toolsOpen = innerWidth > 700;
 const validChart = c => c && c.app === 'casevora-chart' && Array.isArray(c.nodes) && Array.isArray(c.edges) && c.nodes.length
@@ -1157,6 +1158,7 @@ function shapePath(n){
   const {x,y,w,h} = n;
   const doc = (x,y,w,h) => `M${x} ${y}H${x+w}V${y+h*.86}C${x+w*.5} ${y+h*.86} ${x+w*.5} ${y+h*1.08} ${x} ${y+h*.95}Z`;
   if (n.t === 'doc') return `<path d="${doc(x,y,w,h)}"/>`;
+  if (n.t === 'multi2') { const d = Math.min(w,h) * .14; return [1,0].map(i => `<path d="${doc(x+i*d, y+(1-i)*d, w-d, h-d)}"/>`).join(''); }
   if (n.t === 'multi') { const d = Math.min(w,h) * .08; return [2,1,0].map(i => `<path d="${doc(x+i*d, y+(2-i)*d, w-2*d, h-2*d)}"/>`).join(''); }
   if (n.t === 'dia') return `<path d="M${x+w/2} ${y}L${x+w} ${y+h/2}L${x+w/2} ${y+h}L${x} ${y+h/2}Z"/>`;
   if (n.t === 'cyl') { const r = h*.13; return `<path d="M${x} ${y+r}a${w/2} ${r} 0 0 1 ${w} 0v${h-2*r}a${w/2} ${r} 0 0 1 ${-w} 0Z"/><path d="M${x} ${y+r}a${w/2} ${r} 0 0 0 ${w} 0" fill="none"/>`; }
@@ -1164,6 +1166,7 @@ function shapePath(n){
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
 }
 const dark = f => f && parseInt(f.slice(1,3),16)*.3 + parseInt(f.slice(3,5),16)*.59 + parseInt(f.slice(5,7),16)*.11 < 120;
+const CYL = '#5b9bd5';
 function nodeText(n){
   if (!n.text) return '';
   const left = n.al === 'l', width = n.t === 'text' || n.t === 'head' ? 1e4 : n.w * (n.t === 'dia' ? .7 : .96);
@@ -1171,8 +1174,8 @@ function nodeText(n){
   const own = n.text.split('\n').length, min = fs * .82;
   while (!n.fixed && n.t !== 'text' && n.t !== 'head' && L.length > own && fs > min) { fs -= .25; L = wrap(n.text, width, fs); }   /* 原稿一行就盡量排成一行 */
   while (!n.fixed && n.t !== 'text' && n.t !== 'head' && L.length * fs * 1.18 > n.h && fs > 4) { fs -= .25; L = wrap(n.text, width, fs); }
-  const x = left ? n.x + 3 : n.x + (n.t === 'multi' ? n.w/2 - Math.min(n.w,n.h)*.08 : n.w/2), y = n.y + (n.t === 'multi' ? n.h*.52 : n.t === 'doc' ? n.h*.46 : n.t === 'cyl' ? n.h*.6 : n.h/2) - (L.length-1) * fs * .59 + fs * .36;
-  return `<text font-size="${fs}" text-anchor="${left ? 'start' : 'middle'}" fill="${n.t === 'head' && dark(n.fill) ? '#fff' : '#111'}" stroke="none">${L.map((l,i) => `<tspan x="${x}" y="${y + i*fs*1.18}">${esc(l)}</tspan>`).join('')}</text>`;
+  const x = left ? n.x + 3 : n.x + (n.t === 'multi' ? n.w/2 - Math.min(n.w,n.h)*.08 : n.t === 'multi2' ? n.w/2 - Math.min(n.w,n.h)*.07 : n.w/2), y = n.y + (n.t === 'multi' || n.t === 'multi2' ? n.h*.52 : n.t === 'doc' ? n.h*.46 : n.t === 'cyl' ? n.h*.6 : n.h/2) - (L.length-1) * fs * .59 + fs * .36;
+  return `<text font-size="${fs}" text-anchor="${left ? 'start' : 'middle'}" fill="${(n.t === 'head' && dark(n.fill)) || (n.t === 'cyl' && n.fill === CYL) ? '#fff' : '#111'}" stroke="none">${L.map((l,i) => `<tspan x="${x}" y="${y + i*fs*1.18}">${esc(l)}</tspan>`).join('')}</text>`;
 }
 const nodeSVG = n => `<g data-n="${esc(n.id)}" fill="${n.t === 'text' ? 'transparent' : n.fill || '#fff'}" stroke="${n.t === 'text' ? 'none' : n.t === 'head' ? '#555' : n.soft ? '#999' : '#000'}" stroke-width="${n.t === 'head' ? .6 : 1}">${shapePath(n)}${nodeText(n)}</g>`;
 const edgeD = e => 'M' + e.pts.map(p => p.join(' ')).join('L');
@@ -1324,8 +1327,12 @@ function placeAt(x, y){
   if (t === 'head') return chartChange(() => { const n = {id:newId('h'), t, x:Math.max(0, Math.round(x-60)), y:Math.max(0, Math.round(y-12)), w:120, h:24, fs:8, fill:'#9bcbff', text:'新欄位'}; C.nodes.push(n); csel = new Set([n.id]); });
   if (t !== 'space') { x = Math.max(x, 50); y = Math.max(y, headBottom(C) + 30); }
   if (t === 'space') return chartChange(() => addSpace(y, 80));
-  const size = {rect:[90,36], doc:[80,36], multi:[88,42], dia:[96,54], cyl:[34,40], circ:[24,24], text:[60,14]}[t];
-  chartChange(() => { const n = {id:newId('s'), t, x:Math.round(x-size[0]/2), y:Math.round(y-size[1]/2), w:size[0], h:size[1], fs:8, text:t === 'circ' ? 'A' : '新' + SHAPES[t]}; C.nodes.push(n); csel = new Set([n.id]); });
+  if (t === 'arrow') return chartChange(() => {
+    const e = {id:newId('e'), a:'', b:'', pts:[[Math.round(x-45), Math.round(y)], [Math.round(x+45), Math.round(y)]]};
+    C.edges.push(e); C.nodes.push({id:newId('s'), t:'text', x:Math.round(x-30), y:Math.round(y-18), w:60, h:14, fs:8, text:'流動方向'}); csel.clear(); esel = e.id;
+  });
+  const size = {rect:[90,36], doc:[80,36], multi:[88,42], multi2:[84,40], dia:[96,54], cyl:[40,46], circ:[24,24], text:[60,14]}[t];
+  chartChange(() => { const n = {id:newId('s'), t, x:Math.round(x-size[0]/2), y:Math.round(y-size[1]/2), w:size[0], h:size[1], fs:8, text:{doc:'表單、文件', circ:'A'}[t] || SHAPES[t]}; if (t === 'cyl') n.fill = CYL; C.nodes.push(n); csel = new Set([n.id]); });
 }
 function editText(id){
   if (!canSet()) return;
@@ -1341,7 +1348,8 @@ function editText(id){
 
 function drawChart(){
   const svg = $('csvg'); if (!svg) return;
-  const B = bounds(), W = B.w + 40, H = B.h + 40;
+  /* 畫布至少填滿整個框，下面多留空間，空白處也能放圖案 */
+  const B = bounds(), view = $('cbox'), W = Math.max(B.w + 40, (view?.clientWidth || 0) / cz), H = Math.max(B.h + 200, (view?.clientHeight || 0) / cz);
   svg.setAttribute('width', W*cz); svg.setAttribute('height', H*cz); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const one = csel.size === 1 ? N([...csel][0]) : null, ed = canSet();
   svg.innerHTML = laneSVG(H) + chartBody()
@@ -1349,6 +1357,7 @@ function drawChart(){
     + C.nodes.filter(n => csel.has(n.id)).map(n => `<rect class="selbox" x="${n.x-2}" y="${n.y-2}" width="${n.w+4}" height="${n.h+4}"/>`).join('')
     + (one && ed && !isHead(one) ? [[.5,0],[1,.5],[.5,1],[0,.5]].map(([a,b]) => `<circle class="dot" data-dot="1" cx="${one.x+one.w*a + (a-.5)*14}" cy="${one.y+one.h*b + (b-.5)*14}" r="${5/Math.min(cz,1.5)+1}"/>`).join('') : '')
     + (one && ed && !locked(one) ? `<rect class="grip" data-grip="1" x="${one.x+one.w}" y="${one.y+one.h}" width="${9/Math.min(cz,1.5)}" height="${9/Math.min(cz,1.5)}"/>` : '')
+    + C.edges.filter(e => e.id === esel && ed && !e.a && !e.b).map(e => `<circle class="dot" data-egrip="1" cx="${e.pts.at(-1)[0]}" cy="${e.pts.at(-1)[1]}" r="${5/Math.min(cz,1.5)+1}"/>`).join('')
     + '<path id="crub"/>';
   svg.style.cursor = placing ? 'crosshair' : '';
   const hint = $('cplace'); if (hint) { hint.textContent = PLACE_TEXT(); hint.hidden = !placing; }
@@ -1367,12 +1376,17 @@ function drawChart(){
 function stickHead(){
   const box = $('cbox'), head = $('chead'); if (box && head) head.style.visibility = box.scrollTop > 20*cz ? 'visible' : 'hidden';
 }
+function shapeIcon(t){
+  const [w,h] = t === 'cyl' || t === 'circ' ? [13,15] : [22,15];
+  const inner = t === 'arrow' ? '<path d="M1 8H21M16 4L21 8L16 12" fill="none"/>' : t === 'text' ? '<text x="11" y="12" font-size="12" text-anchor="middle" stroke="none" fill="#111">字</text>' : shapePath({t, x:1, y:1, w:w-2, h:h-2});
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="${t === 'cyl' ? CYL : '#fff'}" stroke="#16213a" stroke-width="1" style="vertical-align:-2px;margin-right:4px" aria-hidden="true">${inner}</svg>`;
+}
 function viewChart(){
   if (!C) C = fixHead(sheet !== 'main' ? (validChart(store.sheets?.[sheet]) ? store.sheets[sheet] : null) : validChart(store.chart) ? store.chart : BASE_CHART && copy(BASE_CHART));
   const ed = canSet();
   const b = (a, t, cls='') => `<button data-c="${a}" class="${cls}">${t}</button>`;
   $('view').innerHTML = `<div class="row noprint" style="margin-bottom:8px"><button data-tab="list">← 流程圖清單</button><input class="flt grow" style="width:auto;font-weight:700" id="sheetname" aria-label="流程圖名稱" value="${esc(sheetName(sheet))}" ${ed ? '' : 'disabled'}></div><div class="ctools noprint">
-    ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, '＋' + t)).join('')}</div>
+    ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, shapeIcon(k) + '＋' + t)).join('')}</div>
     <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}<label class="sw2">字體 <input type="number" id="cfs" min="4" max="100" step="1" inputmode="numeric" placeholder="大小"></label>${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div>
     <div class="row">底色：${FILLS.map(c => `<button data-c="fill:${c}" class="sw" style="background:${c}" aria-label="底色 ${c}"></button>`).join('')}${b('fill:','無色')}<label class="sw2">自選 <input type="color" id="cfill" value="#ffd966"></label></div>
     <div class="row">${b('headedit', headEdit ? '✔ 表頭編輯中（按此結束）' : '✎ 編輯表頭', headEdit ? 'pri' : '')}${headEdit ? b('add:head','＋表頭格') + '<span class="muted">拖右下角方塊可調寬度，右邊的欄和框會一起移。</span>' : ''}</div></details>` : ''}
@@ -1410,13 +1424,14 @@ function chartPointer(svg){
     if (e.button || $('cedit')) return;
     const at = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left)/cz, (ev.clientY - r.top)/cz]; };
     const [x0,y0] = at(e), g = e.target.closest('[data-n]'), dot = e.target.dataset.dot, grip = e.target.dataset.grip, edge = e.target.dataset.e, ed = canSet();
-    if (placing && ed) { e.preventDefault(); return placeAt(x0, y0); }
+    if (placing && ed) { e.preventDefault(); const t = placing; placeAt(x0, y0); if (t !== 'space' && csel.size === 1) editText([...csel][0]); return; }
     let mode = null, moved = false, start = null, base = snap(), ids = null;
     const hit = () => [...C.nodes].reverse().find(n => n.t !== 'head' && x0 >= n.x && x0 <= n.x+n.w && y0 >= n.y && y0 <= n.y+n.h);
     const node = g ? N(g.dataset.n) : null;
     if (dot) { mode = 'link'; start = N([...csel][0]); }
     else if (grip) { mode = 'size'; start = copy(N([...csel][0])); }
-    else if (edge) { esel = edge; csel.clear(); drawChart(); return; }
+    else if (e.target.dataset.egrip) { mode = 'eend'; }
+    else if (edge) { esel = edge; csel.clear(); drawChart(); const it = C.edges.find(o => o.id === edge); if (!ed || it.a || it.b) return; mode = 'emove'; }
     else if (node && !locked(node)) {
       if (e.shiftKey) { csel.has(node.id) ? csel.delete(node.id) : csel.add(node.id); }
       else if (!csel.has(node.id)) csel = new Set([node.id]);
@@ -1462,6 +1477,16 @@ function chartPointer(svg){
           return {...o, pts:route(N(o.a), N(o.b))};
         });
         drawChart();
+      } else if (mode === 'emove') {
+        C.edges = edges0.map(o => o.id === esel ? {...o, pts:o.pts.map(([px,py]) => [px+dx, py+dy])} : o);
+        drawChart();
+      } else if (mode === 'eend') {
+        C.edges = edges0.map(o => {
+          if (o.id !== esel) return o;
+          const [ax,ay] = o.pts.at(-2), ex = Math.abs(x-ax) < 8 ? ax : Math.round(x), ey = Math.abs(y-ay) < 8 ? ay : Math.round(y);
+          return {...o, pts:[...o.pts.slice(0,-1), [ex,ey]]};
+        });
+        drawChart();
       } else if (mode === 'size') {
         if (isHead(start)) {   /* 表頭：拉寬時右邊整批跟著移 */
           C = JSON.parse(base); const d = Math.max(8, start.w+dx) - start.w;
@@ -1491,7 +1516,7 @@ function chartPointer(svg){
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   /* 手指拖曳框時不要捲動畫面；空白處照常捲動 */
-  svg.addEventListener('touchstart', e => { if (canSet() && (e.target.dataset.dot || e.target.dataset.grip || csel.has(e.target.closest('[data-n]')?.dataset.n))) e.preventDefault(); }, {passive:false});
+  svg.addEventListener('touchstart', e => { if (canSet() && (e.target.dataset.dot || e.target.dataset.grip || e.target.dataset.egrip || e.target.dataset.e || csel.has(e.target.closest('[data-n]')?.dataset.n))) e.preventDefault(); }, {passive:false});
 }
 async function chartAct(a){
   const [act, arg] = a.split(':');
@@ -1609,7 +1634,7 @@ async function toDocx(cv){
     ['_rels/.rels', rels([['rId1','officeDocument','word/document.xml']])],
     ['word/document.xml', doc], ['word/_rels/document.xml.rels', rels([['rId1','image','media/flow.png']])], ['word/media/flow.png', png]]);
 }
-const PRST = {rect:'flowChartProcess', doc:'flowChartDocument', multi:'flowChartMultidocument', dia:'flowChartDecision', cyl:'flowChartMagneticDisk', circ:'flowChartConnector', text:'rect', head:'rect'};
+const PRST = {rect:'flowChartProcess', doc:'flowChartDocument', multi:'flowChartMultidocument', multi2:'flowChartMultidocument', dia:'flowChartDecision', cyl:'flowChartMagneticDisk', circ:'flowChartConnector', text:'rect', head:'rect'};
 const EMU = 9525, em = v => Math.round(v * EMU);
 const hex = c => c.slice(1).toUpperCase();
 function toXlsx(){
