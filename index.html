@@ -61,6 +61,8 @@ h3{font-size:14px;margin:14px 0 4px;border-left:3px solid var(--gold);padding-le
 .ctools summary{cursor:pointer;margin-bottom:6px;font-weight:700}.ctools .row{margin-bottom:6px}.ctools button{padding:3px 10px;font-size:13.5px}
 #cbox{background:#fff;height:calc(100vh - 230px);max-height:none;min-height:360px}
 #csheet{position:relative;width:max-content}
+#chead{position:sticky;top:0;height:0;z-index:2;pointer-events:none;visibility:hidden}#chead svg{display:block;background:#fff;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
+#cplace{font-weight:700;color:#2563eb;padding:8px 12px}
 #csvg{display:block;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;user-select:none;-webkit-user-select:none}
 #csvg [data-n]{cursor:pointer}
 #csvg .ehit{fill:none;stroke:transparent;stroke-width:9;cursor:pointer}#csvg .ehit.on{stroke:rgba(37,99,235,.45);stroke-width:5}
@@ -238,8 +240,8 @@ async function shStart(){
       listening = true;
       SH.db.collection('case').onSnapshot(q => shCases(q.docs), fail);
       SH.db.doc('cfg/chart').onSnapshot(d => {
-        let c = null; try { if (d.exists) c = JSON.parse(d.data().s); } catch (e) {}
-        c = validChart(c) ? c : BASE_CHART && copy(BASE_CHART);
+        let c = null; try { if (d.exists) { if (sent.has(d.data().s) || chartTimer) return; c = JSON.parse(d.data().s); } } catch (e) {}
+        c = fixHead(validChart(c) ? c : BASE_CHART && copy(BASE_CHART));
         if (c && JSON.stringify(c) !== JSON.stringify(C) && !d.metadata?.hasPendingWrites) { C = c; store.chart = c; undoS = []; redoS = []; csel.clear(); esel = null; if (tab === 'chart') shRender(); }
       }, fail);
       SH.db.doc('cfg/flow').onSnapshot(d => {
@@ -502,7 +504,7 @@ function recordHTML(c){
 
 function viewHelp(){
   $('view').innerHTML = `<div class="card"><h2>使用說明</h2>
-  <h3>流程圖（原版版面）</h3><ul><li>連點兩下框改字（或選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。</li><li>拖曳移動；拖右下角方塊改大小；選一個框後從藍點拖到另一框拉新箭頭。</li><li>點箭頭線可刪除、反向。拖空白處框選多個一起移。快捷鍵：Delete、Ctrl+C／V、Ctrl+Z／Y。</li>
+  <h3>流程圖（原版版面）</h3><ul><li>新增：先按「＋步驟」等按鈕，再點圖上要放的位置。位置不夠按「↕ 插入空白」再點一下。虛線直欄是各部門的範圍；表頭固定不能拖。</li><li>連點兩下框改字（或選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。</li><li>拖曳移動；拖右下角方塊改大小；選一個框後從藍點拖到另一框拉新箭頭。</li><li>點箭頭線可刪除、反向。拖空白處框選多個一起移。快捷鍵：Delete、Ctrl+C／V、Ctrl+Z／Y。</li>
   <li>匯出：PDF、Word（圖片）、圖片、Excel（框和線是可編輯的圖案）、圖檔。匯入：Excel（.xlsx）或圖檔；<b>PDF 不能匯入</b>。</li>
   <li>「流程圖」和「流程操作」是分開的兩份：在流程圖改字，不會改到案件步驟。</li></ul>
   <h3>開始</h3><ul><li>「案件列表」按「新增案件」，一個客戶需求開一件。</li><li>「案件紀錄」可填客戶名稱、聯絡人、電話、品項。</li></ul>
@@ -671,6 +673,18 @@ const validChart = c => c && c.app === 'casevora-chart' && Array.isArray(c.nodes
   && c.nodes.every(n => /^[\w-]+$/.test(n.id) && [n.x,n.y,n.w,n.h].every(Number.isFinite) && typeof n.text === 'string' && (!n.fill || /^#[0-9a-f]{6}$/i.test(n.fill)))
   && c.edges.every(e => /^[\w-]+$/.test(e.id) && Array.isArray(e.pts) && e.pts.length > 1 && e.pts.every(p => p.every(Number.isFinite)) && (!e.color || /^#[0-9a-f]{6}$/i.test(e.color)));
 const N = id => C.nodes.find(n => n.id === id);
+const isHead = n => n.t === 'head' || /^ht\d/.test(n.id);   /* 表頭固定不能拖，只能改字 */
+function fixHead(c){
+  if (!c) return c;
+  if (BASE_CHART) c.nodes.forEach(n => { if (!isHead(n)) return; const o = BASE_CHART.nodes.find(m => m.id === n.id && m.t === n.t); if (o) Object.assign(n, {x:o.x, y:o.y, w:o.w, h:o.h}); });
+  /* 以前拖到畫面外或表頭底下的框，拉回看得到的地方 */
+  const top = headBottom(c), lost = new Set();
+  c.nodes.forEach(n => { if (isHead(n) || (n.x >= 0 && n.y >= top - 2)) return; n.x = Math.max(0, n.x); n.y = Math.max(top + 4, n.y); lost.add(n.id); });
+  if (lost.size) c.edges.forEach(e => { const a = c.nodes.find(n => n.id === e.a), b = c.nodes.find(n => n.id === e.b); if (a && b && (lost.has(e.a) || lost.has(e.b))) e.pts = route(a,b); });
+  return c;
+}
+let placing = null, sent = new Set();
+const headBottom = c => Math.max(0, ...c.nodes.filter(n => n.t === 'head').map(n => n.y + n.h));
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
 const measure = document.createElement('canvas').getContext('2d');
 const FONT = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
@@ -722,7 +736,31 @@ function bounds(){
   C.edges.forEach(e => e.pts.forEach(([x,y]) => { xs.push(x); ys.push(y); }));
   return {x:Math.min(0, ...xs), y:Math.min(0, ...ys), w:Math.max(...xs) + 20, h:Math.max(...ys) + 20};
 }
-const chartBody = () => C.nodes.filter(n => n.t === 'head').map(nodeSVG).join('') + C.edges.map(edgeSVG).join('') + C.nodes.filter(n => n.t !== 'head').map(nodeSVG).join('');
+const chartBody = () => C.nodes.filter(isHead).map(nodeSVG).join('') + C.edges.map(edgeSVG).join('') + C.nodes.filter(n => !isHead(n)).map(nodeSVG).join('');
+/* 依表頭畫出各部門的直欄分隔（只在畫面上，不匯出） */
+function laneLines(){
+  const hs = C.nodes.filter(n => n.t === 'head'); if (hs.length < 3) return null;
+  const title = hs.reduce((a,b) => b.w > a.w ? b : a), rest = hs.filter(n => n !== title);
+  const top = Math.min(...rest.map(n => n.y)), first = rest.filter(n => n.y < top + 3);
+  const xs = [title.x, title.x + title.w, ...first.flatMap(n => [n.x, n.x+n.w])].sort((a,b) => a-b).filter((x,i,l) => !i || x - l[i-1] > 6);
+  return {xs, y:Math.max(...hs.map(n => n.y + n.h))};
+}
+function laneSVG(h){
+  const L = laneLines(); if (!L) return '';
+  return '<g pointer-events="none">' + L.xs.slice(0,-1).map((x,i) => i % 2 ? `<rect x="${x}" y="${L.y}" width="${L.xs[i+1]-x}" height="${h-L.y}" fill="rgba(22,33,58,.05)"/>` : '').join('')
+    + L.xs.map(x => `<path d="M${x} ${L.y}V${h}" stroke="#8a93a8" stroke-width="1" stroke-dasharray="7 5" fill="none"/>`).join('') + '</g>';
+}
+/* 插入空白：y 以下整個往下推 */
+function addSpace(y, d){
+  const down = new Set(C.nodes.filter(n => !isHead(n) && n.y + n.h/2 >= y).map(n => n.id));
+  C.edges.forEach(e => {
+    const old = e.pts, last = old.length - 1;
+    const p = old.map(([px,py], i) => [px, py + ((i === 0 && N(e.a) ? down.has(e.a) : i === last && N(e.b) ? down.has(e.b) : py >= y) ? d : 0)]);
+    if (last > 1) { if (Math.abs(old[0][1] - old[1][1]) < 1) p[1][1] = p[0][1]; if (Math.abs(old[last][1] - old[last-1][1]) < 1) p[last-1][1] = p[last][1]; }
+    e.pts = p;
+  });
+  C.nodes.forEach(n => { if (down.has(n.id)) n.y += d; });
+}
 
 /* 兩框之間自動走直角線 */
 function route(a, b){
@@ -747,7 +785,7 @@ function chartChange(fn){
 }
 function saveChart(){
   store.chart = C; save();
-  if (SH.on) { clearTimeout(chartTimer); chartTimer = setTimeout(() => SH.db.doc('cfg/chart').set({s:JSON.stringify(C)}).catch(shError), 700); }
+  if (SH.on) { clearTimeout(chartTimer); chartTimer = setTimeout(() => { chartTimer = null; const s = JSON.stringify(C); sent.add(s); if (sent.size > 30) sent.delete(sent.values().next().value); SH.db.doc('cfg/chart').set({s}).catch(shError); }, 700); }
 }
 function history_(from, to){
   if (!canSet() || !from.length) return;
@@ -765,10 +803,14 @@ function paste(){
   if (!clip.length) return;
   chartChange(() => { csel.clear(); clip.forEach(n => { const m = Object.assign(copy(n), {id:newId('s'), x:n.x+16, y:n.y+16}); C.nodes.push(m); csel.add(m.id); }); clip = C.nodes.filter(n => csel.has(n.id)).map(copy); });
 }
-function addShape(t){
-  const box = $('cbox'), x = Math.round((box.scrollLeft + box.clientWidth/2) / cz - 40), y = Math.round((box.scrollTop + box.clientHeight/2) / cz - 16);
+const PLACE_TEXT = () => !placing ? '' : placing === 'space' ? '👉 點一下圖面：那條線以下整個往下推，空出位置（按 Esc 取消）' : `👉 點一下要放「${SHAPES[placing]}」的位置（按 Esc 取消）`;
+function addShape(t){ placing = placing === t ? null : t; csel.clear(); esel = null; drawChart(); }
+function placeAt(x, y){
+  const t = placing; placing = null;
+  if (t !== 'space') { x = Math.max(x, 50); y = Math.max(y, headBottom(C) + 30); }
+  if (t === 'space') return chartChange(() => addSpace(y, 80));
   const size = {rect:[90,36], doc:[80,36], multi:[88,42], dia:[96,54], cyl:[34,40], circ:[24,24], text:[60,14]}[t];
-  chartChange(() => { const n = {id:newId('s'), t, x, y, w:size[0], h:size[1], fs:8, text:t === 'circ' ? 'A' : '新' + SHAPES[t]}; C.nodes.push(n); csel = new Set([n.id]); esel = null; });
+  chartChange(() => { const n = {id:newId('s'), t, x:Math.round(x-size[0]/2), y:Math.round(y-size[1]/2), w:size[0], h:size[1], fs:8, text:t === 'circ' ? 'A' : '新' + SHAPES[t]}; C.nodes.push(n); csel = new Set([n.id]); });
 }
 function editText(id){
   if (!canSet()) return;
@@ -787,32 +829,44 @@ function drawChart(){
   const B = bounds(), W = B.w + 40, H = B.h + 40;
   svg.setAttribute('width', W*cz); svg.setAttribute('height', H*cz); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const one = csel.size === 1 ? N([...csel][0]) : null, ed = canSet();
-  svg.innerHTML = chartBody()
+  svg.innerHTML = laneSVG(H) + chartBody()
     + C.edges.map(e => `<path class="ehit ${e.id === esel ? 'on' : ''}" data-e="${esc(e.id)}" d="${edgeD(e)}"/>`).join('')
     + C.nodes.filter(n => csel.has(n.id)).map(n => `<rect class="selbox" x="${n.x-2}" y="${n.y-2}" width="${n.w+4}" height="${n.h+4}"/>`).join('')
-    + (one && ed && one.t !== 'head' ? [[.5,0],[1,.5],[.5,1],[0,.5]].map(([a,b]) => `<circle class="dot" data-dot="1" cx="${one.x+one.w*a + (a-.5)*14}" cy="${one.y+one.h*b + (b-.5)*14}" r="${5/Math.min(cz,1.5)+1}"/>`).join('') : '')
-    + (one && ed ? `<rect class="grip" data-grip="1" x="${one.x+one.w}" y="${one.y+one.h}" width="${9/Math.min(cz,1.5)}" height="${9/Math.min(cz,1.5)}"/>` : '')
+    + (one && ed && !isHead(one) ? [[.5,0],[1,.5],[.5,1],[0,.5]].map(([a,b]) => `<circle class="dot" data-dot="1" cx="${one.x+one.w*a + (a-.5)*14}" cy="${one.y+one.h*b + (b-.5)*14}" r="${5/Math.min(cz,1.5)+1}"/>`).join('') : '')
+    + (one && ed && !isHead(one) ? `<rect class="grip" data-grip="1" x="${one.x+one.w}" y="${one.y+one.h}" width="${9/Math.min(cz,1.5)}" height="${9/Math.min(cz,1.5)}"/>` : '')
     + '<path id="crub"/>';
+  svg.style.cursor = placing ? 'crosshair' : '';
+  const hint = $('cplace'); if (hint) { hint.textContent = PLACE_TEXT(); hint.hidden = !placing; }
+  const head = $('chead');
+  if (head) {
+    const hs = C.nodes.filter(isHead), hh = Math.max(0, ...C.nodes.filter(n => n.t === 'head').map(n => n.y + n.h));
+    head.innerHTML = hh ? `<svg width="${W*cz}" height="${hh*cz}" viewBox="0 0 ${W} ${hh}">${hs.map(nodeSVG).join('')}</svg>` : '';
+    stickHead();
+  }
   const info = $('cinfo');
   if (info) info.textContent = esel ? '已選取箭頭：可刪除、反向、切換箭頭' : csel.size ? `已選取 ${csel.size} 個` : '';
   const z = $('czoom'); if (z) z.textContent = Math.round(cz*100) + '%';
 }
+function stickHead(){
+  const box = $('cbox'), head = $('chead'); if (box && head) head.style.visibility = box.scrollTop > 20*cz ? 'visible' : 'hidden';
+}
 function viewChart(){
-  if (!C) C = validChart(store.chart) ? store.chart : BASE_CHART && copy(BASE_CHART);
+  if (!C) C = fixHead(validChart(store.chart) ? store.chart : BASE_CHART && copy(BASE_CHART));
   const ed = canSet();
   const b = (a, t, cls='') => `<button data-c="${a}" class="${cls}">${t}</button>`;
   $('view').innerHTML = `<div class="ctools noprint">
     ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, '＋' + t)).join('')}</div>
-    <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('reset','還原原稿')}</div></details>` : ''}
+    <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div></details>` : ''}
     <div class="row">${C ? b('zoom:-1','－') + '<span id="czoom" style="min-width:44px;text-align:center"></span>' + b('zoom:1','＋') + b('fit','看全圖') : ''}<span class="grow"></span>
     ${C ? b('pdf','匯出 PDF','pri') + b('xlsx','匯出 Excel') + b('docx','匯出 Word') + b('png','匯出圖片') + b('json','匯出圖檔') : ''}${ed ? b('import','📥 匯入 Excel／圖檔') : ''}</div>
     <div class="muted">${ed ? '連點兩下框改字（手機：選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。拖曳框可移動；選一個框後從藍點拖到另一框就是新箭頭。' : '你目前只能檢視與匯出。'} <b id="cinfo"></b></div></div>
-    ${C ? '<div class="chart" id="cbox"><div id="csheet"><svg id="csvg" xmlns="http://www.w3.org/2000/svg"></svg></div></div>' : '<div class="card">還沒有流程圖。請按「匯入 Excel／圖檔」，或重新匯入流程設定檔。</div>'}
+    ${C ? '<div id="cplace" class="card noprint" hidden></div><div class="chart" id="cbox"><div id="chead"></div><div id="csheet"><svg id="csvg" xmlns="http://www.w3.org/2000/svg"></svg></div></div>' : '<div class="card">還沒有流程圖。請按「匯入 Excel／圖檔」，或重新匯入流程設定檔。</div>'}
     <input type="file" id="cfile" accept=".xlsx,.json" hidden>`;
   if (!C) return;
   drawChart();
   const box = $('cbox'); [box.scrollLeft, box.scrollTop] = cpos;
-  box.onscroll = () => cpos = [box.scrollLeft, box.scrollTop];
+  box.onscroll = () => { cpos = [box.scrollLeft, box.scrollTop]; stickHead(); };
+  stickHead();
   box.onwheel = e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(cz * (e.deltaY < 0 ? 1.12 : 1/1.12)); } };
   chartPointer($('csvg'));
 }
@@ -827,13 +881,14 @@ function chartPointer(svg){
     if (e.button || $('cedit')) return;
     const at = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left)/cz, (ev.clientY - r.top)/cz]; };
     const [x0,y0] = at(e), g = e.target.closest('[data-n]'), dot = e.target.dataset.dot, grip = e.target.dataset.grip, edge = e.target.dataset.e, ed = canSet();
+    if (placing && ed) { e.preventDefault(); return placeAt(x0, y0); }
     let mode = null, moved = false, start = null, base = snap(), ids = null;
     const hit = () => [...C.nodes].reverse().find(n => n.t !== 'head' && x0 >= n.x && x0 <= n.x+n.w && y0 >= n.y && y0 <= n.y+n.h);
     const node = g ? N(g.dataset.n) : null;
     if (dot) { mode = 'link'; start = N([...csel][0]); }
     else if (grip) { mode = 'size'; start = copy(N([...csel][0])); }
     else if (edge) { esel = edge; csel.clear(); drawChart(); return; }
-    else if (node && node.t !== 'head') {
+    else if (node && !isHead(node)) {
       if (e.shiftKey) { csel.has(node.id) ? csel.delete(node.id) : csel.add(node.id); }
       else if (!csel.has(node.id)) csel = new Set([node.id]);
       esel = null; drawChart();
@@ -849,9 +904,15 @@ function chartPointer(svg){
     e.preventDefault();
     const edges0 = copy(C.edges);
     const move = ev => {
-      const [x,y] = at(ev), dx = Math.round(x-x0), dy = Math.round(y-y0);
-      if (!moved && Math.hypot(dx,dy)*cz < 4) return;
+      const box = $('cbox'), R = box.getBoundingClientRect();
+      if (moved) {   /* 拖到邊緣時畫面跟著捲 */
+        if (ev.clientX > R.right - 40) box.scrollLeft += 18; else if (ev.clientX < R.left + 40) box.scrollLeft -= 18;
+        if (ev.clientY > Math.min(R.bottom, innerHeight) - 40) box.scrollTop += 18; else if (ev.clientY < R.top + 40) box.scrollTop -= 18;
+      }
+      const [x,y] = at(ev); let dx = Math.round(x-x0), dy = Math.round(y-y0);
+      if (!moved && Math.hypot(dx,dy)*cz < 6) return;
       moved = true;
+      if (mode === 'move') { dx = Math.max(dx, -Math.min(...start.map(s => s.x))); dy = Math.max(dy, headBottom(C) + 4 - Math.min(...start.map(s => s.y))); }
       if (mode === 'move') {
         start.forEach(s => { const n = N(s.id); n.x = s.x+dx; n.y = s.y+dy; });
         C.edges = edges0.map(o => {
@@ -874,10 +935,10 @@ function chartPointer(svg){
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       const [x,y] = at(ev);
       if (mode === 'link') {
-        const to = [...C.nodes].reverse().find(n => n.t !== 'head' && n.id !== start.id && x >= n.x-4 && x <= n.x+n.w+4 && y >= n.y-4 && y <= n.y+n.h+4);
+        const to = [...C.nodes].reverse().find(n => !isHead(n) && n.id !== start.id && x >= n.x-4 && x <= n.x+n.w+4 && y >= n.y-4 && y <= n.y+n.h+4);
         if (to && ev.type === 'pointerup') chartChange(() => C.edges.push({id:newId('e'), a:start.id, b:to.id, pts:route(start,to)})); else drawChart();
       } else if (mode === 'area') {
-        if (moved) csel = new Set(C.nodes.filter(n => n.t !== 'head' && n.x >= Math.min(x0,x) && n.x+n.w <= Math.max(x0,x) && n.y >= Math.min(y0,y) && n.y+n.h <= Math.max(y0,y)).map(n => n.id));
+        if (moved) csel = new Set(C.nodes.filter(n => !isHead(n) && n.x >= Math.min(x0,x) && n.x+n.w <= Math.max(x0,x) && n.y >= Math.min(y0,y) && n.y+n.h <= Math.max(y0,y)).map(n => n.id));
         drawChart();
       } else if (moved) { undoS.push(base); redoS = []; saveChart(); drawChart(); }
     };
@@ -889,13 +950,14 @@ function chartPointer(svg){
 async function chartAct(a){
   const [act, arg] = a.split(':');
   if (act === 'add') return addShape(arg);
+  if (act === 'space') return addShape('space');
   if (act === 'undo') return history_(undoS, redoS);
   if (act === 'redo') return history_(redoS, undoS);
   if (act === 'del') return delSel();
   if (act === 'copy') { clip = C.nodes.filter(n => csel.has(n.id)).map(copy); return; }
   if (act === 'paste') return paste();
   if (act === 'edit') return csel.size === 1 ? editText([...csel][0]) : say('請先點選一個框。');
-  if (act === 'all') { csel = new Set(C.nodes.filter(n => n.t !== 'head').map(n => n.id)); esel = null; return drawChart(); }
+  if (act === 'all') { csel = new Set(C.nodes.filter(n => !isHead(n)).map(n => n.id)); esel = null; return drawChart(); }
   if (act === 'rev' || act === 'head') {
     if (!esel) return say('請先點選一條箭頭線。');
     return chartChange(() => { const e = C.edges.find(e => e.id === esel); if (act === 'head') { if (e.nohead) delete e.nohead; else e.nohead = 1; } else { e.pts.reverse(); [e.a, e.b] = [e.b, e.a]; } });
@@ -921,8 +983,9 @@ async function chartAct(a){
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) chartAct(b.dataset.c); });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && placing) { placing = null; return drawChart(); }
   if (tab !== 'chart' || !C || $('dlg').open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
-  const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey;
+  const k = /^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : e.key.toLowerCase(), m = e.ctrlKey || e.metaKey;
   const a = k === 'delete' || k === 'backspace' ? 'del' : m && k === 'z' ? (e.shiftKey ? 'redo' : 'undo') : m && k === 'y' ? 'redo' : m && k === 'c' ? 'copy' : m && k === 'v' ? 'paste' : m && k === 'a' ? 'all' : null;
   if (a) { e.preventDefault(); chartAct(a); }
 });
