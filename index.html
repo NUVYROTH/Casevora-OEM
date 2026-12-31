@@ -677,6 +677,9 @@ const isHead = n => n.t === 'head' || /^ht\d/.test(n.id);   /* 表頭固定不�
 function fixHead(c){
   if (!c) return c;
   if (BASE_CHART) c.nodes.forEach(n => { if (!isHead(n)) return; const o = BASE_CHART.nodes.find(m => m.id === n.id && m.t === n.t); if (o) Object.assign(n, {x:o.x, y:o.y, w:o.w, h:o.h}); });
+  /* 藍色標題收齊到最後一個部門，右邊不留空欄 */
+  const hs = c.nodes.filter(n => n.t === 'head');
+  if (hs.length > 2) { const t = hs.reduce((a,b) => b.w > a.w ? b : a); t.w = Math.round((Math.max(...hs.filter(n => n !== t).map(n => n.x + n.w)) - t.x) * 10) / 10; }
   /* 以前拖到畫面外或表頭底下的框，拉回看得到的地方 */
   const top = headBottom(c), lost = new Set();
   c.nodes.forEach(n => { if (isHead(n) || (n.x >= 0 && n.y >= top - 2)) return; n.x = Math.max(0, n.x); n.y = Math.max(top + 4, n.y); lost.add(n.id); });
@@ -742,7 +745,7 @@ function laneLines(){
   const hs = C.nodes.filter(n => n.t === 'head'); if (hs.length < 3) return null;
   const title = hs.reduce((a,b) => b.w > a.w ? b : a), rest = hs.filter(n => n !== title);
   const top = Math.min(...rest.map(n => n.y)), first = rest.filter(n => n.y < top + 3);
-  const xs = [title.x, title.x + title.w, ...first.flatMap(n => [n.x, n.x+n.w])].sort((a,b) => a-b).filter((x,i,l) => !i || x - l[i-1] > 6);
+  const xs = [title.x, ...first.flatMap(n => [n.x, n.x+n.w])].sort((a,b) => a-b).filter((x,i,l) => !i || x - l[i-1] > 6);
   return {xs, y:Math.max(...hs.map(n => n.y + n.h))};
 }
 function laneSVG(h){
