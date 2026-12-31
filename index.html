@@ -50,7 +50,14 @@ h3{font-size:14px;margin:14px 0 4px;border-left:3px solid var(--gold);padding-le
 .canvas path{fill:none;stroke:#9a8f7a;stroke-width:1.5}
 .canvas path.on{stroke:var(--ok);stroke-width:2.2}
 .canvas path.off{stroke:#d8d0c0;stroke-dasharray:4 4}
+.canvas path.back{stroke:var(--warn);stroke-dasharray:6 3}
 .canvas path.hl{stroke:var(--brand);stroke-width:3}
+.editing .node{cursor:move;touch-action:none;user-select:none}
+.node.drag{z-index:4;opacity:.85;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.node.linksrc{outline:3px dashed var(--warn)}
+.arrow{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-top:4px;font-size:13px}
+.arrow span{flex:1}.arrow button,.mini button{padding:2px 9px;font-size:13px}
+.opt{border:1px dashed var(--gold);border-radius:10px;padding:8px;margin-top:8px}
 .node{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:5px 8px;border-radius:9px;border:1.5px solid var(--field);background:#fff;text-align:center;font-size:12.5px;line-height:1.35;overflow:hidden}
 .node small{color:var(--muted);font-size:11px}
 .node.dec{border:2px dashed var(--gold);border-radius:22px}
@@ -145,8 +152,8 @@ function setFlow(f){
   f.nodes.slice().reverse().forEach(n => visit(n.id));
   const used = {};
   ORDER.forEach(id => {
-    const col = f.lanes.indexOf(NODE[id].lane);
-    let row = Math.max(0, ...IN[id].map(e => POS[e.from].row + 1));
+    const col = f.lanes.indexOf(NODE[id].lane), fixed = NODE[id].row;
+    let row = Number.isInteger(fixed) && fixed >= 0 ? fixed : Math.max(0, ...IN[id].map(e => POS[e.from].row + 1));
     while (used[col + ':' + row]) row++;
     used[col + ':' + row] = id; POS[id] = {col, row};
   });
@@ -156,7 +163,7 @@ function setFlow(f){
 }
 
 /* ---------- 案件狀態 ---------- */
-let tab = 'cases', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
+let editing = false, linking = null, dragged = false, tab = 'cases', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
 const theCase = () => store.cases.find(c => c.id === cur);
 const stepOf = (c,id) => c.steps[id] || (c.steps[id] = {f:{}});
 function states(c){
@@ -216,6 +223,7 @@ async function undo(id){
 /* ---------- 畫面 ---------- */
 function render(){
   const tabs = [['cases','案件列表']];
+  if (tab !== 'flow') { editing = false; linking = null; }
   if (cur && theCase()) tabs.push(['flow','流程操作'], ['record','案件紀錄']);
   tabs.push(['help','使用說明']);
   if (!tabs.some(t => t[0] === tab)) tab = 'cases';
@@ -241,6 +249,7 @@ function path(a, b){
   const A = POS[a], B = POS[b];
   const sx = A.col * LW + LW/2, sy = TOP + A.row * RH + NH, tx = B.col * LW + LW/2, ty = TOP + B.row * RH;
   const busy = col => ORDER.some(i => POS[i].col === col && POS[i].row > A.row && POS[i].row < B.row);
+  if (B.row <= A.row) return `M${sx} ${sy}V${sy + 9}H${B.col * LW + 5}V${ty - 9}H${tx}V${ty}`;
   const y1 = sy + 8 + (A.col % 4) * 5;
   if (!busy(B.col)) return `M${sx} ${sy}V${y1}H${tx}V${ty}`;
   const y2 = ty - 7 - (B.col % 3) * 4;
@@ -249,21 +258,23 @@ function path(a, b){
   return `M${sx} ${sy}V${y1}H${gx}V${y2}H${tx}V${ty}`;
 }
 function viewFlow(){
-  const c = theCase(), p = progress(c), {st, edge} = states(c);
-  if (!sel || !NODE[sel]) sel = p.ready[0] || ORDER[0];
+  const c = editing ? {info:{}, steps:{}, log:[]} : theCase(), p = progress(c), {st, edge} = states(c);
+  if (editing) { ORDER.forEach(i => st[i] = 'edit'); mode = 'chart'; }
+  if (!sel || !NODE[sel]) sel = editing ? ORDER[0] : p.ready[0] || ORDER[0];
   const old = document.querySelector('.chart, .listwrap'), pos = old && [old.scrollLeft, old.scrollTop];
   let main;
   if (mode === 'chart') {
-    const W = F.lanes.length * LW, H = TOP + ROWS * RH;
+    const W = F.lanes.length * LW, H = TOP + (ROWS + (editing ? 3 : 0)) * RH;
     const paths = ORDER.flatMap(a => outs(NODE[a]).map(e => ({a, b:e.to, v:edge[a + '>' + e.to]})));
     const hl = e => e.a === sel || e.b === sel;
+    ORDER.forEach(a => (NODE[a].options || []).forEach(o => o.back && o.next.forEach(b => paths.push({a, b, v:'back'}))));
     paths.sort((x,y) => (hl(x) - hl(y)) || ((x.v === 'on') - (y.v === 'on')));
     main = `<div class="chart"><div class="lanes" style="width:${W}px">${F.lanes.map(l => `<div style="width:${LW}px">${esc(l)}</div>`).join('')}</div>
       <div class="canvas" style="width:${W}px;height:${H}px">${F.lanes.map((l,i) => `<div class="col" style="left:${i*LW}px;width:${LW}px"></div>`).join('')}
       <svg width="${W}" height="${H}"><defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:#9a8f7a;stroke:none"/></marker></defs>
       ${paths.map(e => `<path class="${e.v}${hl(e) ? ' hl' : ''}" marker-end="url(#ar)" d="${path(e.a,e.b)}"/>`).join('')}</svg>
       ${ORDER.map(id => { const n = NODE[id], q = POS[id];
-        return `<button class="node ${st[id]} ${n.options ? 'dec' : ''} ${id === sel ? 'sel' : ''}" data-node="${id}" title="${esc(n.title)}" style="left:${q.col*LW + (LW-NW)/2}px;top:${TOP + q.row*RH}px;width:${NW}px;height:${NH}px"><small>${esc(n.role)}${st[id] === 'done' ? ' ✓' : ''}</small><span>${n.options ? '◇ ' : ''}${esc(n.title)}</span></button>`; }).join('')}
+        return `<button class="node ${st[id]} ${n.options ? 'dec' : ''} ${id === sel ? 'sel' : ''} ${id === linking ? 'linksrc' : ''}" data-node="${id}" title="${esc(n.title)}" style="left:${q.col*LW + (LW-NW)/2}px;top:${TOP + q.row*RH}px;width:${NW}px;height:${NH}px"><small>${esc(n.role)}${st[id] === 'done' ? ' ✓' : ''}</small><span>${n.options ? '◇ ' : ''}${esc(n.title)}</span></button>`; }).join('')}
       </div></div>`;
   } else {
     const groups = [['ready','現在可以做'],['done','已完成'],['pending','之後的步驟'],['skip','這個案件不走的路線']];
@@ -272,10 +283,14 @@ function viewFlow(){
       return ids.length ? `<h3>${label}（${ids.length}）</h3><div class="todo">${ids.map(id => `<button class="${k} ${id === sel ? 'sel' : ''}" data-node="${id}"><small class="muted">${esc(NODE[id].lane)}｜${esc(NODE[id].role)}</small><br>${esc(NODE[id].title)}</button>`).join('')}</div>` : '';
     }).join('')}</div>`;
   }
-  $('view').innerHTML = `<div class="row noprint" style="margin-bottom:8px"><b>${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}</b>
+  const head = editing
+    ? `<b>編輯流程</b><span class="muted">${linking ? '請點箭頭要指向的步驟（再點一次原步驟可取消）' : '拖曳方塊可移動；點方塊改內容和箭頭。改了就自動儲存。'}</span><span class="grow"></span>
+       <button data-act="addnode">＋ 新增步驟</button><button data-act="exportflow">下載流程設定檔</button><button data-act="resetflow">還原原始流程</button><button class="pri" data-act="editdone">完成編輯</button>`
+    : `<b>${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}</b>
       <span class="muted">完成 ${p.done}/${p.total}${c.round > 1 ? '　第 ' + c.round + ' 輪' : ''}</span><span class="grow"></span>
-      <button data-act="chart" class="${mode === 'chart' ? 'pri' : ''}">泳道圖</button><button data-act="list" class="${mode === 'list' ? 'pri' : ''}">步驟清單</button></div>
-    <div class="work">${main}<aside class="card panel ${panelOpen ? 'open' : ''}" id="panel">${panel(c, st)}</aside></div>`;
+      <button data-act="chart" class="${mode === 'chart' ? 'pri' : ''}">泳道圖</button><button data-act="list" class="${mode === 'list' ? 'pri' : ''}">步驟清單</button><button data-act="edit">✎ 編輯流程</button>`;
+  $('view').innerHTML = `<div class="row noprint" style="margin-bottom:8px">${head}</div>
+    <div class="work ${editing ? 'editing' : ''}">${main}<aside class="card panel ${panelOpen ? 'open' : ''}" id="panel">${editing ? editPanel() : panel(c, st)}</aside></div>`;
   const el = document.querySelector('.chart, .listwrap');
   if (el && pos) [el.scrollLeft, el.scrollTop] = pos;
   else showSel();
@@ -327,8 +342,154 @@ function viewHelp(){
   <h3>操作流程</h3><ul><li>泳道圖的顏色：<b style="color:var(--warn)">橘色</b>＝現在可以做，<b style="color:var(--ok)">綠色</b>＝已完成，白色＝還沒輪到，淡色＝這個案件不走。</li>
   <li>點任一步驟，在右邊（手機在下方）打字填寫。打字就自動儲存。</li><li>填好按「完成這一步」；虛線框（◇）是判斷，按其中一個結果就完成。</li>
   <li>選有「↺」的結果會退回前面重做，退回前的內容記在操作紀錄。</li><li>按錯了：點那一步按「取消完成」。</li><li>不想看大圖可切「步驟清單」。</li></ul>
+  <h3>改流程圖</h3><ul><li>「流程操作」按「✎ 編輯流程」。</li><li>新增：按「＋ 新增步驟」（加在目前選的步驟下方）。刪除：點步驟按「刪除這個步驟」。</li>
+  <li>移動：用滑鼠或手指拖曳方塊，或按 ← ↑ ↓ →。拖到別的方塊上會兩個對調。</li>
+  <li>箭頭：點步驟，在「箭頭」區加入、刪除或「⇄ 反向」；也可按「用點的接箭頭」再點目的步驟。指回前面的步驟會變成「↺ 退回」。</li>
+  <li>修改只存在這個瀏覽器，所有案件共用同一張流程圖。要帶到別台裝置請「下載流程設定檔」。改壞了按「還原原始流程」。</li></ul>
   <h3>保存與備份</h3><ul><li>資料只在這台裝置的這個瀏覽器。換電腦或清除瀏覽器資料前，先「下載備份」，到新裝置「匯入備份」。</li><li>多人不會自動同步；要交接時把備份檔交給對方。匯入備份時，同一案件以備份檔為準。</li></ul></div>`;
 }
+
+/* ---------- 編輯流程 ---------- */
+const copy = o => JSON.parse(JSON.stringify(o));
+const targets = n => n.options ? n.options.flatMap(o => o.next) : n.next || [];
+function reaches(from, to){ return from === to || descendants(from).has(to); }
+/* 先把目前版面固定下來，改一步時其他方塊不會亂跳 */
+function freeze(){ F.nodes.forEach(n => n.row = POS[n.id].row); }
+function commit(){
+  setFlow(F); store.flow = F; save(); render();
+}
+function addArrow(a, b, optIndex){
+  const n = NODE[a];
+  if (a === b) return say('箭頭不能指向自己。');
+  const loop = reaches(b, a);   /* 指回前面的步驟＝退回重做 */
+  if (!loop && !n.options) { if (!n.next.includes(b)) n.next.push(b); return true; }
+  if (!n.options) {
+    n.options = [{label:'往下進行', next:n.next}]; delete n.next;
+    store.cases.forEach(c => clearDone(c.steps[a]));
+  }
+  let o = optIndex === null ? null : n.options[optIndex];
+  if (o && o.next.includes(b)) return true;
+  if (!o || (loop && o.next.length) || (!loop && o.back)) {
+    o = {label:(loop ? '退回：' : '前往：') + NODE[b].title, next:[]}; n.options.push(o);
+  }
+  o.next.push(b); if (loop) o.back = true;
+  return true;
+}
+function dropArrow(a, b, optIndex){
+  const n = NODE[a];
+  if (!n.options) n.next = n.next.filter(t => t !== b);
+  else { const o = n.options[optIndex]; o.next = o.next.filter(t => t !== b); if (!o.next.length) delete o.back; }
+}
+function dropOption(id, i){
+  const n = NODE[id];
+  n.options.splice(i, 1);
+  store.cases.forEach(c => { const s = c.steps[id]; if (!s || s.choice === undefined) return; if (s.choice === i) clearDone(s); else if (s.choice > i) s.choice--; });
+  if (!n.options.length) { delete n.options; n.next = []; }
+}
+function moveNode(id, col, row){
+  const n = NODE[id];
+  col = Math.max(0, Math.min(F.lanes.length - 1, col)); row = Math.max(0, row);
+  freeze();
+  const other = F.nodes.find(m => m !== n && m.row === row && F.lanes.indexOf(m.lane) === col);
+  if (other) { other.row = POS[id].row; other.lane = n.lane; }   /* 放到別的方塊上＝兩個對調 */
+  n.lane = F.lanes[col]; n.row = row; commit();
+}
+function addNode(){
+  freeze();
+  const base = NODE[sel], id = 'n' + Date.now().toString(36);
+  const lane = base ? base.lane : F.lanes[0], col = F.lanes.indexOf(lane);
+  let row = base ? POS[base.id].row + 1 : 0;
+  while (F.nodes.some(m => m.lane === lane && m.row === row)) row++;
+  F.nodes.push({id, lane, role:base ? base.role : lane, title:'新步驟', row, next:[]});
+  sel = id; panelOpen = true; commit();
+}
+function editPanel(){
+  const n = NODE[sel]; if (!n) return '<p class="muted">按「新增步驟」開始。</p>';
+  const opt = (list, v) => list.map(([val, text]) => `<option value="${esc(val)}" ${val === v ? 'selected' : ''}>${esc(text)}</option>`).join('');
+  const pickList = `<option value="">＋ 加一條箭頭到…</option>` + ORDER.filter(i => i !== sel).map(i => `<option value="${i}">${esc(NODE[i].lane + '｜' + NODE[i].title)}</option>`).join('');
+  const arrows = (list, i) => list.map(t => `<div class="arrow"><span>→ ${esc(NODE[t].lane)}｜${esc(NODE[t].title)}</span>
+      <button data-act="rev" data-to="${t}" data-i="${i}" title="改成反方向">⇄ 反向</button><button data-act="delarrow" data-to="${t}" data-i="${i}">刪除</button></div>`).join('')
+    + `<select data-link="${i}" style="margin-top:4px">${pickList}</select>`;
+  const incoming = F.nodes.filter(m => targets(m).includes(sel));
+  return `<div class="row"><span class="tag">編輯步驟</span><span class="grow"></span><button class="close link" data-act="close">關閉</button></div>
+    <label for="e_title">步驟名稱</label><input id="e_title" data-e="title" value="${esc(n.title)}">
+    <div class="fields"><div><label for="e_lane">部門（欄）</label><select id="e_lane" data-e="lane">${opt(F.lanes.map(l => [l,l]), n.lane)}</select></div>
+    <div><label for="e_role">職務</label><input id="e_role" data-e="role" value="${esc(n.role)}"></div></div>
+    <label for="e_detail">做法說明</label><textarea id="e_detail" data-e="detail">${esc(n.detail)}</textarea>
+    <label for="e_fields">要填的欄位（用「、」分開）</label><input id="e_fields" data-e="fields" value="${esc((n.fields || []).join('、'))}">
+    <h3>移動</h3><div class="row mini"><button data-act="mv" data-d="-1,0">← 左</button><button data-act="mv" data-d="0,-1">↑ 上</button><button data-act="mv" data-d="0,1">↓ 下</button><button data-act="mv" data-d="1,0">→ 右</button></div>
+    <h3>箭頭（下一步往哪裡）</h3>
+    ${n.options ? n.options.map((o,i) => `<div class="opt"><div class="row" style="flex-wrap:nowrap"><input data-opl="${i}" value="${esc(o.label)}" aria-label="判斷結果名稱"><button data-act="delopt" data-i="${i}">刪</button></div>${o.back ? '<div class="muted">↺ 退回前面重做</div>' : ''}${arrows(o.next, i)}</div>`).join('') + '<button data-act="addopt" style="margin-top:8px">＋ 加一個判斷結果</button>'
+      : arrows(n.next, -1) + '<button data-act="addopt" style="margin-top:8px">改成判斷步驟（◇）</button>'}
+    <div class="row" style="margin-top:8px"><button data-act="link">用點的接箭頭</button></div>
+    <h3>指進來的箭頭</h3>${incoming.map(m => `<div class="arrow"><span>${esc(m.lane)}｜${esc(m.title)} →</span><button data-node="${m.id}">去編輯</button></div>`).join('') || '<p class="muted">沒有（這是起點）</p>'}
+    <div class="row" style="margin-top:14px"><button data-act="delnode" style="color:var(--bad);border-color:var(--bad)">刪除這個步驟</button></div>`;
+}
+async function editAct(d){
+  const n = NODE[sel], i = d.i === undefined ? null : +d.i < 0 ? null : +d.i;
+  if (d.act === 'edit') { editing = true; panelOpen = false; }
+  else if (d.act === 'editdone') { editing = false; linking = null; panelOpen = false; }
+  else if (d.act === 'addnode') return addNode();
+  else if (d.act === 'mv') { const [dx,dy] = d.d.split(',').map(Number); return moveNode(sel, POS[sel].col + dx, POS[sel].row + dy); }
+  else if (d.act === 'link') { linking = sel; panelOpen = false; }
+  else if (d.act === 'delarrow') { freeze(); dropArrow(sel, d.to, i); return commit(); }
+  else if (d.act === 'rev') { freeze(); const from = sel; dropArrow(from, d.to, i); setFlow(F); addArrow(d.to, from, null); return commit(); }
+  else if (d.act === 'addopt') {
+    freeze();
+    if (n.options) n.options.push({label:'新的結果', next:[]});
+    else { n.options = [{label:'是', next:n.next}, {label:'否', next:[]}]; delete n.next; store.cases.forEach(c => clearDone(c.steps[sel])); }
+    return commit();
+  }
+  else if (d.act === 'delopt') { freeze(); dropOption(sel, i); return commit(); }
+  else if (d.act === 'delnode') {
+    if (F.nodes.length === 1) return say('至少要留一個步驟。');
+    if (!await ask('刪除「' + n.title + '」和它前後的箭頭？\n前後兩步不會自動接起來。')) return;
+    freeze();
+    const id = sel;
+    F.nodes.forEach(m => { if (m.options) m.options.forEach(o => { o.next = o.next.filter(t => t !== id); if (!o.next.length) delete o.back; }); else m.next = m.next.filter(t => t !== id); });
+    F.nodes = F.nodes.filter(m => m.id !== id); sel = null; panelOpen = false; return commit();
+  }
+  else if (d.act === 'exportflow') return download('接單流程_設定檔_' + today() + '.json', JSON.stringify(F, null, 1), 'application/json');
+  else if (d.act === 'resetflow') {
+    const orig = EMBEDDED_FLOW || store.orig;
+    if (!orig) return say('找不到原始流程，請重新匯入原本的流程設定檔。');
+    if (!await ask('放棄所有對流程的修改，回到原始流程？\n案件填寫的內容會保留。')) return;
+    store.flow = EMBEDDED_FLOW ? null : copy(orig); setFlow(copy(orig)); if (store.flow) store.flow = F;
+    sel = null; save();
+  }
+  render();
+}
+document.addEventListener('change', e => {
+  const t = e.target; if (!editing) return;
+  if (t.dataset.link !== undefined && t.value) { freeze(); if (addArrow(sel, t.value, +t.dataset.link < 0 ? null : +t.dataset.link) === true) commit(); }
+  else if (t.dataset.e || t.dataset.opl !== undefined) {
+    const n = NODE[sel], v = t.value.trim();
+    if (t.dataset.opl !== undefined) n.options[+t.dataset.opl].label = v || '（未命名）';
+    else if (t.dataset.e === 'fields') n.fields = v.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+    else if (t.dataset.e === 'lane') return moveNode(sel, F.lanes.indexOf(v), POS[sel].row);
+    else if (t.dataset.e === 'title') n.title = v || '（未命名）';
+    else n[t.dataset.e] = t.value;
+    freeze(); setTimeout(commit);
+  }
+});
+/* 拖曳方塊 */
+document.addEventListener('pointerdown', e => {
+  dragged = false;
+  const el = editing && !linking && e.target.closest('.canvas .node'); if (!el) return;
+  const x = e.clientX, y = e.clientY, left = el.offsetLeft, top = el.offsetTop, id = el.dataset.node;
+  const move = m => {
+    if (!dragged && Math.hypot(m.clientX - x, m.clientY - y) < 6) return;
+    dragged = true; el.classList.add('drag');
+    el.style.left = left + m.clientX - x + 'px'; el.style.top = top + m.clientY - y + 'px';
+  };
+  const stop = u => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop);
+    if (!dragged) return;
+    if (u.type === 'pointercancel') return render();
+    sel = id; moveNode(id, Math.floor((el.offsetLeft + NW/2) / LW), Math.round((el.offsetTop - TOP) / RH));
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+});
 
 /* ---------- 匯出／匯入 ---------- */
 let downloads = null;
@@ -349,12 +510,13 @@ $('file').onchange = async e => {
   let d; try { d = JSON.parse(await file.text()); } catch (x) { return say('讀不懂這個檔案。'); }
   if (importing === 'flow') {
     if (!validFlow(d)) return say('這不是流程設定檔。');
-    store.flow = d; setFlow(d); cur = sel = null; tab = 'cases';
+    store.flow = d; store.orig = copy(d); setFlow(d); cur = sel = null; tab = 'cases';
   } else {
     const good = c => c && typeof c.id === 'string' && c.info && c.steps && Array.isArray(c.log);
     if (d?.app !== 'casevora-flow-backup' || !Array.isArray(d.cases) || !d.cases.every(good)) return say('這不是本工具的備份檔。');
     const same = d.cases.filter(n => store.cases.some(c => c.id === n.id)).length;
     if (!await ask('備份檔有 ' + d.cases.length + ' 件案件，其中 ' + same + ' 件與現有案件相同，會以備份檔覆蓋。要匯入嗎？')) return;
+    if (validFlow(d.flow) && await ask('備份檔裡也有流程圖。要一併換成備份檔的流程嗎？')) { store.flow = d.flow; setFlow(d.flow); }
     d.cases.forEach(n => { const i = store.cases.findIndex(c => c.id === n.id); if (i < 0) store.cases.push(n); else store.cases[i] = n; });
   }
   save(); render();
@@ -364,6 +526,13 @@ $('file').onchange = async e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
+  if (d.node && dragged) { dragged = false; return; }
+  if (d.node && linking) {
+    const from = linking; linking = null;
+    if (d.node !== from) { freeze(); sel = from; panelOpen = true; if (addArrow(from, d.node, null) === true) return commit(); }
+    return render();
+  }
+  if (['edit','editdone','addnode','mv','link','delarrow','rev','addopt','delopt','delnode','exportflow','resetflow'].includes(d.act)) return editAct(d);
   if (d.tab) { tab = d.tab; panelOpen = false; render(); }
   else if (d.case) { cur = d.case; sel = null; tab = 'flow'; panelOpen = false; render(); }
   else if (d.node) { sel = d.node; panelOpen = true; render(); }
@@ -379,7 +548,7 @@ document.addEventListener('click', async e => {
   else if (d.act === 'del') {
     if (await ask('刪除這個案件？刪掉無法復原。')) { store.cases = store.cases.filter(c => c.id !== cur); cur = null; tab = 'cases'; save(); render(); }
   }
-  else if (d.act === 'backup') download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases}), 'application/json');
+  else if (d.act === 'backup') download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases, flow:F}), 'application/json');
   else if (d.act === 'restore') pick('backup');
   else if (d.act === 'flow') pick('flow');
   else if (d.act === 'print') print();
@@ -398,7 +567,7 @@ document.addEventListener('input', e => {
   if (t.dataset.info) $('rec').innerHTML = recordHTML(c);
 });
 
-const flow = EMBEDDED_FLOW || (validFlow(store.flow) ? store.flow : null);
+const flow = validFlow(store.flow) ? store.flow : EMBEDDED_FLOW;
 if (flow) setFlow(flow);
 render();
 </script>
