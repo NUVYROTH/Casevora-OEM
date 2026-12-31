@@ -58,6 +58,7 @@ h3{font-size:14px;margin:14px 0 4px;border-left:3px solid var(--gold);padding-le
 .arrow{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-top:4px;font-size:13px}
 .arrow span{flex:1}.arrow button,.mini button{padding:2px 9px;font-size:13px}
 .opt{border:1px dashed var(--gold);border-radius:10px;padding:8px;margin-top:8px}
+.ctools .sw{width:28px;height:28px;padding:0;border-radius:6px;margin-right:3px}.ctools .sw2 input{width:40px;height:28px;padding:0;vertical-align:middle;border:0;background:none}
 .ctools summary{cursor:pointer;margin-bottom:6px;font-weight:700}.ctools .row{margin-bottom:6px}.ctools button{padding:3px 10px;font-size:13.5px}
 #cbox{background:#fff;height:calc(100vh - 230px);max-height:none;min-height:360px}
 #csheet{position:relative;width:max-content}
@@ -505,7 +506,7 @@ function recordHTML(c){
 function viewHelp(){
   $('view').innerHTML = `<div class="card"><h2>使用說明</h2>
   <h3>流程圖（原版版面）</h3><ul><li>新增：先按「＋步驟」等按鈕，再點圖上要放的位置。位置不夠按「↕ 插入空白」再點一下。虛線直欄是各部門的範圍；表頭固定不能拖。</li><li>連點兩下框改字（或選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。</li><li>拖曳移動；拖右下角方塊改大小；選一個框後從藍點拖到另一框拉新箭頭。</li><li>點箭頭線可刪除、反向。拖空白處框選多個一起移。快捷鍵：Delete、Ctrl+C／V、Ctrl+Z／Y。</li>
-  <li>匯出：PDF、Word（圖片）、圖片、Excel（框和線是可編輯的圖案）、圖檔。匯入：Excel（.xlsx）或圖檔；<b>PDF 不能匯入</b>。</li>
+  <li>匯出：PDF、Word（圖片）、圖片、Excel（框和線是可編輯的圖案）、圖檔。匯入：PDF、Excel（.xlsx）或圖檔。掃描或拍照的 PDF 讀不到；匯入後請對照原稿檢查線有沒有接錯。</li><li>底色：點框或表頭格子後選顏色。表頭要新增、刪除、調寬，先按「✎ 編輯表頭」。虛線分欄依表頭自動畫出。</li>
   <li>「流程圖」和「流程操作」是分開的兩份：在流程圖改字，不會改到案件步驟。</li></ul>
   <h3>開始</h3><ul><li>「案件列表」按「新增案件」，一個客戶需求開一件。</li><li>「案件紀錄」可填客戶名稱、聯絡人、電話、品項。</li></ul>
   <h3>操作流程</h3><ul><li>泳道圖的顏色：<b style="color:var(--warn)">橘色</b>＝現在可以做，<b style="color:var(--ok)">綠色</b>＝已完成，白色＝還沒輪到，淡色＝這個案件不走。</li>
@@ -668,18 +669,21 @@ document.addEventListener('pointerdown', e => {
 
 /* ---------- 流程圖（依原稿版面，可改字、移動、拉線、匯出匯入） ---------- */
 const SHAPES = {rect:'步驟', doc:'文件', multi:'多份文件', dia:'判斷', cyl:'資料／貨品', circ:'接點', text:'文字'};
+const FILLS = ['#ff0000','#ed7d31','#ffff00','#008000','#a9d08e','#5b9bd5','#9bcbff','#4472c4','#ff00ff','#ffc7ce','#d9d9d9','#ffffff'];
 let C = null, BASE_CHART = null, cz = 1, csel = new Set(), esel = null, undoS = [], redoS = [], clip = [], cpos = [0,0], chartTimer = null, toolsOpen = innerWidth > 700;
 const validChart = c => c && c.app === 'casevora-chart' && Array.isArray(c.nodes) && Array.isArray(c.edges) && c.nodes.length
   && c.nodes.every(n => /^[\w-]+$/.test(n.id) && [n.x,n.y,n.w,n.h].every(Number.isFinite) && typeof n.text === 'string' && (!n.fill || /^#[0-9a-f]{6}$/i.test(n.fill)))
   && c.edges.every(e => /^[\w-]+$/.test(e.id) && Array.isArray(e.pts) && e.pts.length > 1 && e.pts.every(p => p.every(Number.isFinite)) && (!e.color || /^#[0-9a-f]{6}$/i.test(e.color)));
 const N = id => C.nodes.find(n => n.id === id);
-const isHead = n => n.t === 'head' || /^ht\d/.test(n.id);   /* 表頭固定不能拖，只能改字 */
+const isHead = n => n.t === 'head';
+let headEdit = false;
+const locked = n => isHead(n) && !headEdit;   /* 表頭平常固定，按「編輯表頭」才能拖 */
 function fixHead(c){
   if (!c) return c;
-  if (BASE_CHART) c.nodes.forEach(n => { if (!isHead(n)) return; const o = BASE_CHART.nodes.find(m => m.id === n.id && m.t === n.t); if (o) Object.assign(n, {x:o.x, y:o.y, w:o.w, h:o.h}); });
-  /* 藍色標題收齊到最後一個部門，右邊不留空欄 */
-  const hs = c.nodes.filter(n => n.t === 'head');
-  if (hs.length > 2) { const t = hs.reduce((a,b) => b.w > a.w ? b : a); t.w = Math.round((Math.max(...hs.filter(n => n !== t).map(n => n.x + n.w)) - t.x) * 10) / 10; }
+  if (!c.hv) {   /* 舊版存下來的流程圖：表頭換成照原稿格線重做的版本 */
+    if (BASE_CHART?.hv && c.nodes.some(n => /^ht\d/.test(n.id))) c.nodes = [...copy(BASE_CHART.nodes.filter(n => n.t === 'head')), ...c.nodes.filter(n => n.t !== 'head' && !/^ht\d/.test(n.id))];
+    c.hv = 2;
+  }
   /* 以前拖到畫面外或表頭底下的框，拉回看得到的地方 */
   const top = headBottom(c), lost = new Set();
   c.nodes.forEach(n => { if (isHead(n) || (n.x >= 0 && n.y >= top - 2)) return; n.x = Math.max(0, n.x); n.y = Math.max(top + 4, n.y); lost.add(n.id); });
@@ -742,10 +746,13 @@ function bounds(){
 const chartBody = () => C.nodes.filter(isHead).map(nodeSVG).join('') + C.edges.map(edgeSVG).join('') + C.nodes.filter(n => !isHead(n)).map(nodeSVG).join('');
 /* 依表頭畫出各部門的直欄分隔（只在畫面上，不匯出） */
 function laneLines(){
-  const hs = C.nodes.filter(n => n.t === 'head'); if (hs.length < 3) return null;
-  const title = hs.reduce((a,b) => b.w > a.w ? b : a), rest = hs.filter(n => n !== title);
+  const hs = C.nodes.filter(n => n.t === 'head'); if (hs.length < 2) return null;
+  const real = hs.filter(n => n.text || (n.fill && n.fill !== '#ffffff')); if (real.length < 2) return null;
+  const wide = real.reduce((a,b) => b.w > a.w ? b : a), others = real.filter(n => n !== wide);
+  const title = others.every(n => n.y >= wide.y + wide.h - 2) && wide.w >= 2 * Math.max(...others.map(n => n.w)) ? wide : null;
+  const rest = title ? others : real;
   const top = Math.min(...rest.map(n => n.y)), first = rest.filter(n => n.y < top + 3);
-  const xs = [title.x, ...first.flatMap(n => [n.x, n.x+n.w])].sort((a,b) => a-b).filter((x,i,l) => !i || x - l[i-1] > 6);
+  const xs = [...(title ? [title.x] : []), ...first.flatMap(n => [n.x, n.x+n.w])].sort((a,b) => a-b).filter((x,i,l) => !i || x - l[i-1] > 6);
   return {xs, y:Math.max(...hs.map(n => n.y + n.h))};
 }
 function laneSVG(h){
@@ -777,6 +784,17 @@ function route(a, b){
   return [[a.x,ac[1]],[gx,ac[1]],[gx,bc[1]],[b.x,bc[1]]];
 }
 
+/* 調整欄寬：右邊界以右的東西一起移，跨過這條邊界的表頭格跟著變寬 */
+function widen(at, d){
+  const right = new Set(C.nodes.filter(n => (isHead(n) ? n.x : n.x + n.w/2) >= at - 2).map(n => n.id));
+  C.edges.forEach(e => {
+    const old = e.pts, last = old.length - 1;
+    const p = old.map(([px,py], i) => [px + ((i === 0 && N(e.a) ? right.has(e.a) : i === last && N(e.b) ? right.has(e.b) : px >= at) ? d : 0), py]);
+    if (last > 1) { if (Math.abs(old[0][0] - old[1][0]) < 1) p[1][0] = p[0][0]; if (Math.abs(old[last][0] - old[last-1][0]) < 1) p[last-1][0] = p[last][0]; }
+    e.pts = p;
+  });
+  C.nodes.forEach(n => { if (right.has(n.id)) n.x += d; else if (isHead(n) && n.x + n.w >= at - 2) n.w = Math.max(8, n.w + d); });
+}
 /* 修改、復原、儲存 */
 const snap = () => JSON.stringify(C);
 function chartChange(fn){
@@ -795,6 +813,7 @@ function history_(from, to){
   to.push(snap()); C = JSON.parse(from.pop()); csel.clear(); esel = null; saveChart(); drawChart();
 }
 function delSel(){
+  if (!headEdit && [...csel].some(id => isHead(N(id)))) return say('要刪表頭格子，請先按「編輯表頭」。');
   if (!csel.size && !esel) return;
   chartChange(() => {
     C.nodes = C.nodes.filter(n => !csel.has(n.id));
@@ -806,10 +825,11 @@ function paste(){
   if (!clip.length) return;
   chartChange(() => { csel.clear(); clip.forEach(n => { const m = Object.assign(copy(n), {id:newId('s'), x:n.x+16, y:n.y+16}); C.nodes.push(m); csel.add(m.id); }); clip = C.nodes.filter(n => csel.has(n.id)).map(copy); });
 }
-const PLACE_TEXT = () => !placing ? '' : placing === 'space' ? '👉 點一下圖面：那條線以下整個往下推，空出位置（按 Esc 取消）' : `👉 點一下要放「${SHAPES[placing]}」的位置（按 Esc 取消）`;
+const PLACE_TEXT = () => !placing ? '' : placing === 'space' ? '👉 點一下圖面：那條線以下整個往下推，空出位置（按 Esc 取消）' : `👉 點一下要放「${SHAPES[placing] || '表頭格'}」的位置（按 Esc 取消）`;
 function addShape(t){ placing = placing === t ? null : t; csel.clear(); esel = null; drawChart(); }
 function placeAt(x, y){
   const t = placing; placing = null;
+  if (t === 'head') return chartChange(() => { const n = {id:newId('h'), t, x:Math.max(0, Math.round(x-60)), y:Math.max(0, Math.round(y-12)), w:120, h:24, fs:8, fill:'#9bcbff', text:'新欄位'}; C.nodes.push(n); csel = new Set([n.id]); });
   if (t !== 'space') { x = Math.max(x, 50); y = Math.max(y, headBottom(C) + 30); }
   if (t === 'space') return chartChange(() => addSpace(y, 80));
   const size = {rect:[90,36], doc:[80,36], multi:[88,42], dia:[96,54], cyl:[34,40], circ:[24,24], text:[60,14]}[t];
@@ -836,7 +856,7 @@ function drawChart(){
     + C.edges.map(e => `<path class="ehit ${e.id === esel ? 'on' : ''}" data-e="${esc(e.id)}" d="${edgeD(e)}"/>`).join('')
     + C.nodes.filter(n => csel.has(n.id)).map(n => `<rect class="selbox" x="${n.x-2}" y="${n.y-2}" width="${n.w+4}" height="${n.h+4}"/>`).join('')
     + (one && ed && !isHead(one) ? [[.5,0],[1,.5],[.5,1],[0,.5]].map(([a,b]) => `<circle class="dot" data-dot="1" cx="${one.x+one.w*a + (a-.5)*14}" cy="${one.y+one.h*b + (b-.5)*14}" r="${5/Math.min(cz,1.5)+1}"/>`).join('') : '')
-    + (one && ed && !isHead(one) ? `<rect class="grip" data-grip="1" x="${one.x+one.w}" y="${one.y+one.h}" width="${9/Math.min(cz,1.5)}" height="${9/Math.min(cz,1.5)}"/>` : '')
+    + (one && ed && !locked(one) ? `<rect class="grip" data-grip="1" x="${one.x+one.w}" y="${one.y+one.h}" width="${9/Math.min(cz,1.5)}" height="${9/Math.min(cz,1.5)}"/>` : '')
     + '<path id="crub"/>';
   svg.style.cursor = placing ? 'crosshair' : '';
   const hint = $('cplace'); if (hint) { hint.textContent = PLACE_TEXT(); hint.hidden = !placing; }
@@ -859,13 +879,16 @@ function viewChart(){
   const b = (a, t, cls='') => `<button data-c="${a}" class="${cls}">${t}</button>`;
   $('view').innerHTML = `<div class="ctools noprint">
     ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, '＋' + t)).join('')}</div>
-    <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div></details>` : ''}
+    <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div>
+    <div class="row">底色：${FILLS.map(c => `<button data-c="fill:${c}" class="sw" style="background:${c}" aria-label="底色 ${c}"></button>`).join('')}${b('fill:','無色')}<label class="sw2">自選 <input type="color" id="cfill" value="#ffd966"></label></div>
+    <div class="row">${b('headedit', headEdit ? '✔ 表頭編輯中（按此結束）' : '✎ 編輯表頭', headEdit ? 'pri' : '')}${headEdit ? b('add:head','＋表頭格') + '<span class="muted">拖右下角方塊可調寬度，右邊的欄和框會一起移。</span>' : ''}</div></details>` : ''}
     <div class="row">${C ? b('zoom:-1','－') + '<span id="czoom" style="min-width:44px;text-align:center"></span>' + b('zoom:1','＋') + b('fit','看全圖') : ''}<span class="grow"></span>
-    ${C ? b('pdf','匯出 PDF','pri') + b('xlsx','匯出 Excel') + b('docx','匯出 Word') + b('png','匯出圖片') + b('json','匯出圖檔') : ''}${ed ? b('import','📥 匯入 Excel／圖檔') : ''}</div>
+    ${C ? b('pdf','匯出 PDF','pri') + b('xlsx','匯出 Excel') + b('docx','匯出 Word') + b('png','匯出圖片') + b('json','匯出圖檔') : ''}${ed ? b('import','📥 匯入 PDF／Excel／圖檔') : ''}</div>
     <div class="muted">${ed ? '連點兩下框改字（手機：選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。拖曳框可移動；選一個框後從藍點拖到另一框就是新箭頭。' : '你目前只能檢視與匯出。'} <b id="cinfo"></b></div></div>
-    ${C ? '<div id="cplace" class="card noprint" hidden></div><div class="chart" id="cbox"><div id="chead"></div><div id="csheet"><svg id="csvg" xmlns="http://www.w3.org/2000/svg"></svg></div></div>' : '<div class="card">還沒有流程圖。請按「匯入 Excel／圖檔」，或重新匯入流程設定檔。</div>'}
-    <input type="file" id="cfile" accept=".xlsx,.json" hidden>`;
+    ${C ? '<div id="cplace" class="card noprint" hidden></div><div class="chart" id="cbox"><div id="chead"></div><div id="csheet"><svg id="csvg" xmlns="http://www.w3.org/2000/svg"></svg></div></div>' : '<div class="card">還沒有流程圖。請按「匯入 PDF／Excel／圖檔」，或重新匯入流程設定檔。</div>'}
+    <input type="file" id="cfile" accept=".pdf,.xlsx,.json" hidden>`;
   if (!C) return;
+  if ($('cfill')) $('cfill').onchange = e => chartAct('fill:' + e.target.value);
   drawChart();
   const box = $('cbox'); [box.scrollLeft, box.scrollTop] = cpos;
   box.onscroll = () => { cpos = [box.scrollLeft, box.scrollTop]; stickHead(); };
@@ -891,7 +914,7 @@ function chartPointer(svg){
     if (dot) { mode = 'link'; start = N([...csel][0]); }
     else if (grip) { mode = 'size'; start = copy(N([...csel][0])); }
     else if (edge) { esel = edge; csel.clear(); drawChart(); return; }
-    else if (node && !isHead(node)) {
+    else if (node && !locked(node)) {
       if (e.shiftKey) { csel.has(node.id) ? csel.delete(node.id) : csel.add(node.id); }
       else if (!csel.has(node.id)) csel = new Set([node.id]);
       esel = null; drawChart();
@@ -915,7 +938,7 @@ function chartPointer(svg){
       const [x,y] = at(ev); let dx = Math.round(x-x0), dy = Math.round(y-y0);
       if (!moved && Math.hypot(dx,dy)*cz < 6) return;
       moved = true;
-      if (mode === 'move') { dx = Math.max(dx, -Math.min(...start.map(s => s.x))); dy = Math.max(dy, headBottom(C) + 4 - Math.min(...start.map(s => s.y))); }
+      if (mode === 'move') { dx = Math.max(dx, -Math.min(...start.map(s => s.x))); dy = Math.max(dy, (start.some(isHead) ? 0 : headBottom(C) + 4) - Math.min(...start.map(s => s.y))); }
       if (mode === 'move') {
         start.forEach(s => { const n = N(s.id); n.x = s.x+dx; n.y = s.y+dy; });
         C.edges = edges0.map(o => {
@@ -926,8 +949,14 @@ function chartPointer(svg){
         });
         drawChart();
       } else if (mode === 'size') {
-        const n = N(start.id); n.w = Math.max(12, start.w+dx); n.h = Math.max(10, start.h+dy);
-        C.edges = edges0.map(o => o.a === n.id || o.b === n.id ? {...o, pts:route(N(o.a), N(o.b))} : o);
+        if (isHead(start)) {   /* 表頭：拉寬時右邊整批跟著移 */
+          C = JSON.parse(base); const d = Math.max(8, start.w+dx) - start.w;
+          if (Math.abs(d) >= 1) widen(start.x + start.w, d);
+          N(start.id).h = Math.max(8, start.h+dy);
+        } else {
+          const n = N(start.id); n.w = Math.max(12, start.w+dx); n.h = Math.max(10, start.h+dy);
+          C.edges = edges0.map(o => o.a === n.id || o.b === n.id ? {...o, pts:route(N(o.a), N(o.b))} : o);
+        }
         drawChart();
       } else {
         const d = mode === 'link' ? `M${x0} ${y0}L${x} ${y}` : `M${x0} ${y0}H${x}V${y}H${x0}Z`;
@@ -941,7 +970,7 @@ function chartPointer(svg){
         const to = [...C.nodes].reverse().find(n => !isHead(n) && n.id !== start.id && x >= n.x-4 && x <= n.x+n.w+4 && y >= n.y-4 && y <= n.y+n.h+4);
         if (to && ev.type === 'pointerup') chartChange(() => C.edges.push({id:newId('e'), a:start.id, b:to.id, pts:route(start,to)})); else drawChart();
       } else if (mode === 'area') {
-        if (moved) csel = new Set(C.nodes.filter(n => !isHead(n) && n.x >= Math.min(x0,x) && n.x+n.w <= Math.max(x0,x) && n.y >= Math.min(y0,y) && n.y+n.h <= Math.max(y0,y)).map(n => n.id));
+        if (moved) csel = new Set(C.nodes.filter(n => (headEdit || !isHead(n)) && n.x >= Math.min(x0,x) && n.x+n.w <= Math.max(x0,x) && n.y >= Math.min(y0,y) && n.y+n.h <= Math.max(y0,y)).map(n => n.id));
         drawChart();
       } else if (moved) { undoS.push(base); redoS = []; saveChart(); drawChart(); }
     };
@@ -954,6 +983,11 @@ async function chartAct(a){
   const [act, arg] = a.split(':');
   if (act === 'add') return addShape(arg);
   if (act === 'space') return addShape('space');
+  if (act === 'headedit') { headEdit = !headEdit; placing = null; csel.clear(); return viewChart(); }
+  if (act === 'fill') {
+    if (!csel.size) return say('請先點一個框或表頭格子。');
+    return chartChange(() => C.nodes.filter(n => csel.has(n.id) && n.t !== 'text').forEach(n => { if (arg) n.fill = arg; else delete n.fill; }));
+  }
   if (act === 'undo') return history_(undoS, redoS);
   if (act === 'redo') return history_(redoS, undoS);
   if (act === 'del') return delSel();
@@ -1077,6 +1111,355 @@ function toXlsx(){
     ['casevora/chart.json', JSON.stringify(C)]]);
 }
 
+/* ---------- 匯入 PDF（在瀏覽器裡讀框、線、字；檔案不上傳） ---------- */
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+async function loadPdfJs(){
+  const lib = await import(PDFJS + 'build/pdf.min.mjs');
+  globalThis.pdfjsWorker = await import(PDFJS + 'build/pdf.worker.min.mjs');   /* 直接在頁面裡執行，不另開 worker */
+  return lib;
+}
+async function readPdfPage(lib, page, offY){
+  const vp = page.getViewport({scale:1}), O = lib.OPS, ops = await page.getOperatorList(), objs = [];
+  const mul = lib.Util.transform, pt = (m,x,y) => { const p = lib.Util.applyTransform([x,y], mul(vp.transform, m)); return [p[0], p[1]+offY]; };
+  const hx = a => typeof a[0] === 'string' ? a[0] : '#' + [0,1,2].map(i => Math.round(a[i]).toString(16).padStart(2,'0')).join('');
+  let st = {m:[1,0,0,1,0,0], fc:'#000000', sc:'#000000'}, stack = [], path = [];
+  const paint = (s, f, close) => {
+    path.forEach(o => { if (close && o.ops.at(-1) !== 'h') o.ops += 'h'; if (o.pts.length > 1) objs.push({ops:o.ops, pts:o.pts, stroke:s, fill:f, sc:st.sc, fc:st.fc}); });
+    path = [];
+  };
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], a = ops.argsArray[i];
+    if (fn === O.save) stack.push({...st});
+    else if (fn === O.restore) st = stack.pop() || st;
+    else if (fn === O.transform) st.m = mul(st.m, a);
+    else if (fn === O.paintFormXObjectBegin) { stack.push({...st}); if (a[0]) st.m = mul(st.m, a[0]); }
+    else if (fn === O.paintFormXObjectEnd) st = stack.pop() || st;
+    else if (fn === O.setFillRGBColor) st.fc = hx(a);
+    else if (fn === O.setStrokeRGBColor) st.sc = hx(a);
+    else if (fn === O.constructPath) {
+      const [codes, v] = a; let k = 0, cur = null, last = [0,0];
+      const start = (x,y) => { cur = {ops:'m', pts:[pt(st.m,x,y)]}; path.push(cur); last = [x,y]; };
+      const add = (ch, ...xy) => { if (!cur) start(...last); cur.ops += ch; for (let j = 0; j < xy.length; j += 2) cur.pts.push(pt(st.m, xy[j], xy[j+1])); last = xy.slice(-2); };
+      for (const c of codes) {
+        if (c === O.moveTo) start(v[k++], v[k++]);
+        else if (c === O.lineTo) add('l', v[k++], v[k++]);
+        else if (c === O.curveTo) { add('c', v[k],v[k+1],v[k+2],v[k+3],v[k+4],v[k+5]); k += 6; }
+        else if (c === O.curveTo2) { add('v', v[k],v[k+1],v[k+2],v[k+3]); k += 4; }
+        else if (c === O.curveTo3) { add('y', v[k],v[k+1],v[k+2],v[k+3]); k += 4; }
+        else if (c === O.rectangle) { const x = v[k++], y = v[k++], w = v[k++], h = v[k++]; start(x,y); add('l',x+w,y); add('l',x+w,y+h); add('l',x,y+h); cur.ops += 'h'; cur = null; }
+        else if (c === O.closePath && cur) { cur.ops += 'h'; cur = null; }
+      }
+    }
+    else if (fn === O.stroke) paint(true, false);
+    else if (fn === O.closeStroke) paint(true, false, true);
+    else if (fn === O.fill || fn === O.eoFill) paint(false, true);
+    else if (fn === O.fillStroke || fn === O.eoFillStroke) paint(true, true);
+    else if (fn === O.closeFillStroke || fn === O.closeEOFillStroke) paint(true, true, true);
+    else if (fn === O.endPath) path = [];
+  }
+  const chars = [];
+  (await page.getTextContent()).items.forEach(it => {
+    if (!it.str || !it.str.trim()) return;
+    const t = mul(vp.transform, it.transform), size = Math.hypot(t[2], t[3]), list = [...it.str];
+    const wd = c => /[\x20-\x7e]/.test(c) ? .55 : 1, total = list.reduce((s,c) => s + wd(c), 0), W = it.width * vp.scale;
+    let x = t[4];
+    list.forEach(c => { const w = W * wd(c) / total; chars.push({c, x0:x, x1:x+w, top:t[5]-size*.88+offY, bottom:t[5]+size*.12+offY, size}); x += w; });
+  });
+  return {objs, chars};
+}
+const bbox = ps => { const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+const closeBox = (a,b,t) => a.every((v,i) => Math.abs(v-b[i]) < t);
+const boxDist = (p,b) => Math.hypot(Math.max(b[0]-p[0], 0, p[0]-b[2]), Math.max(b[1]-p[1], 0, p[1]-b[3]));
+const median = a => a.length ? [...a].sort((x,y) => x-y)[a.length >> 1] : 0;
+function textLines(cs, u){
+  const L = [];
+  [...cs].sort((a,b) => a.top-b.top || a.x0-b.x0).forEach(c => { const l = L.find(l => Math.abs(l[0].top - c.top) < Math.max(1.2*u, c.size*.45)); l ? l.push(c) : L.push([c]); });
+  return L.map(l => {
+    l.sort((a,b) => a.x0-b.x0); let t = '', prev = null;
+    l.forEach(c => { if (prev && c.c === prev.c && Math.abs(c.x0-prev.x0) < c.size*.15) return; if (prev && c.x0 - prev.x1 > c.size*.3 && /\w/.test(prev.c)) t += ' '; t += c.c; prev = c; });
+    return {t:t.trim(), l};
+  }).filter(o => o.t);
+}
+
+function pdfToChart(objs, chars){
+  if (!chars.length && objs.length < 5) return null;
+  const u = (median(chars.map(c => c.size)) || 2.64) / 2.64;   /* 以字級當尺度，大小不同的 PDF 都適用 */
+  const white = c => /^#f[def]f[def]f[def]$/i.test(c), black = c => /^#[0-2].[0-2].[0-2].$/.test(c);
+  objs.forEach(o => o.b = bbox(o.pts));
+  const W = o => o.b[2]-o.b[0], H = o => o.b[3]-o.b[1];
+  const all = bbox(objs.flatMap(o => [[o.b[0],o.b[1]], [o.b[2],o.b[3]]]).concat(chars.map(c => [c.x0,c.top])));
+  const colored = objs.filter(o => o.fill && !white(o.fc) && !black(o.fc) && W(o) > 3*u && H(o) > u);
+
+  /* 表頭：最上面那一疊色塊與格線 */
+  let band = null;
+  const top = [...colored].sort((a,b) => a.b[1]-b.b[1]);
+  if (top.length > 1 && top[0].b[1] < all[1] + (all[3]-all[1])*.2) {
+    const y0 = top[0].b[1]; let y1 = top[0].b[3], n = 1;
+    for (const o of top.slice(1)) if (o.b[1] <= y1 + 3.5*u) { y1 = Math.max(y1, o.b[3]); n++; }
+    if (n > 1 && y1-y0 < (all[3]-all[1])*.2) band = [y0 - u, y1 + .6*u];
+  }
+  const inBand = b => band && (b[1]+b[3])/2 >= band[0] && (b[1]+b[3])/2 <= band[1];
+  const cells = [];
+  if (band) {
+    const hs = [], vs = [], line = (a,b) => { if (Math.abs(a[1]-b[1]) < .5*u) hs.push([(a[1]+b[1])/2, Math.min(a[0],b[0]), Math.max(a[0],b[0])]); else if (Math.abs(a[0]-b[0]) < .5*u) vs.push([(a[0]+b[0])/2, Math.min(a[1],b[1]), Math.max(a[1],b[1])]); };
+    objs.forEach(o => {
+      if (!inBand(o.b)) return;
+      if (o.stroke) o.pts.forEach((p,i) => line(p, o.pts[(i+1) % o.pts.length]));
+      else if (black(o.fc) && Math.min(W(o),H(o)) < u && Math.max(W(o),H(o)) > 2*u) W(o) > H(o) ? line([o.b[0],(o.b[1]+o.b[3])/2], [o.b[2],(o.b[1]+o.b[3])/2]) : line([(o.b[0]+o.b[2])/2,o.b[1]], [(o.b[0]+o.b[2])/2,o.b[3]]);
+    });
+    const fills = objs.filter(o => o.fill && !black(o.fc) && inBand(o.b) && W(o) > 2*u && H(o) > u);
+    const uniq = l => l.sort((a,b) => a-b).reduce((r,v) => (r.length && v - r.at(-1) < 1.2*u ? 0 : r.push(v), r), []);
+    const xs = uniq([...vs.map(v => v[0]), ...fills.flatMap(f => [f.b[0], f.b[2]])]), ys = uniq([...hs.map(h => h[0]), ...fills.flatMap(f => [f.b[1], f.b[3]])]);
+    const nx = xs.length-1, ny = ys.length-1;
+    if (nx > 0 && ny > 0 && nx*ny < 6000) {
+      const colorAt = (i,j) => { const x = (xs[i]+xs[i+1])/2, y = (ys[j]+ys[j+1])/2; for (let k = fills.length-1; k >= 0; k--) { const b = fills[k].b; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return fills[k].fc; } return null; };
+      const col = Array.from({length:nx*ny}, (_,k) => colorAt(k%nx, k/nx|0));
+      const covered = (list, at, a, b) => list.reduce((s,l) => Math.abs(l[0]-at) < 1.2*u ? s + Math.max(0, Math.min(b,l[2]) - Math.max(a,l[1])) : s, 0) > (b-a)*.6;
+      const par = col.map((_,i) => i), find = i => par[i] === i ? i : (par[i] = find(par[i]));
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const k = j*nx+i;
+        if (i+1 < nx && col[k] === col[k+1] && !covered(vs, xs[i+1], ys[j], ys[j+1])) par[find(k)] = find(k+1);
+        if (j+1 < ny && col[k] === col[k+nx] && !covered(hs, ys[j+1], xs[i], xs[i+1])) par[find(k)] = find(k+nx);
+      }
+      const groups = {};
+      col.forEach((_,k) => (groups[find(k)] ||= []).push(k));
+      Object.values(groups).forEach(g => {
+        const is = g.map(k => k%nx), js = g.map(k => k/nx|0);
+        const b = [xs[Math.min(...is)], ys[Math.min(...js)], xs[Math.max(...is)+1], ys[Math.max(...js)+1]], fill = col[g[0]];
+        const bounded = covered(hs, b[1], b[0], b[2]) && covered(hs, b[3], b[0], b[2]) && covered(vs, b[0], b[1], b[3]) && covered(vs, b[2], b[1], b[3]);
+        if ((fill || bounded) && b[2]-b[0] > 2*u && b[3]-b[1] > u) cells.push({b, fill:fill || '#ffffff'});
+      });
+    }
+  }
+
+  /* 框 */
+  const shapes = [], cyl = [];
+  objs.filter(o => o.stroke && !inBand(o.b)).forEach(o => {
+    const b = o.b, ops = o.ops.replace(/h+$/,''), curves = (ops.match(/[cvy]/g) || []).length, lines = (ops.match(/l/g) || []).length;
+    const closed = o.ops.endsWith('h') || Math.hypot(o.pts[0][0]-o.pts.at(-1)[0], o.pts[0][1]-o.pts.at(-1)[1]) < u;
+    if (W(o) < 3*u || H(o) < 2*u) return;
+    let t = null;
+    if (!curves && closed && (lines === 3 || lines === 4)) {
+      const mid = o.pts.slice(0,4).filter(([x,y]) => Math.abs(x-(b[0]+b[2])/2) < u || Math.abs(y-(b[1]+b[3])/2) < u).length;
+      t = mid >= 3 && W(o) > 10*u ? 'dia' : 'rect';
+    }
+    else if (ops === 'mcc' || ops === 'mcclcc') { cyl.push(b); return; }
+    else if (curves === 1 && lines >= 2 && (closed || ops.length === 5)) t = 'doc';
+    else if (curves === 4 && !lines) t = 'circ';
+    else if (curves && lines && closed) t = 'rect';
+    if (t) shapes.push({t, b, fill:o.fill && !white(o.fc) ? o.fc : null});
+  });
+  while (cyl.length) {
+    let b = cyl.shift();
+    cyl.slice().forEach(c => { if (Math.abs(c[0]-b[0]) < u && Math.abs(c[2]-b[2]) < u && c[1] < b[3]+u && c[3] > b[1]-u) { b = [Math.min(b[0],c[0]), Math.min(b[1],c[1]), Math.max(b[2],c[2]), Math.max(b[3],c[3])]; cyl.splice(cyl.indexOf(c),1); } });
+    shapes.push({t:'cyl', b});
+  }
+  /* 一疊錯開的文件＝多份文件 */
+  const docs = shapes.filter(s => s.t === 'doc').sort((a,b) => b.b[1]-a.b[1] || a.b[0]-b.b[0]), rest = shapes.filter(s => s.t !== 'doc'), used = new Set();
+  docs.forEach(s => {
+    if (used.has(s)) return;
+    const g = [s]; used.add(s);
+    for (;;) {
+      const a = g.at(-1).b, n = docs.find(t => !used.has(t) && t.b[0]-a[0] > 0 && t.b[0]-a[0] < 6*u && a[1]-t.b[1] > 0 && a[1]-t.b[1] < 6*u && Math.abs((t.b[2]-t.b[0])-(a[2]-a[0])) < 2*u);
+      if (!n) break; g.push(n); used.add(n);
+    }
+    rest.push({t:g.length > 1 ? 'multi' : 'doc', b:[Math.min(...g.map(q => q.b[0])), Math.min(...g.map(q => q.b[1])), Math.max(...g.map(q => q.b[2])), Math.max(...g.map(q => q.b[3]))], front:g[0].b, fill:g[0].fill});
+  });
+  shapes.length = 0; shapes.push(...rest);
+  colored.filter(o => !o.stroke).forEach(o => shapes.forEach(s => { if (closeBox(o.b, s.front || s.b, 2.5*u)) s.fill = o.fc; }));
+
+  /* 箭頭頭與連線 */
+  const small = o => W(o) >= .5*u && W(o) <= 2.6*u && H(o) >= .5*u && H(o) <= 2.6*u;
+  const heads = objs.filter(o => o.fill && !white(o.fc) && !inBand(o.b) && small(o)).map(o => [(o.b[0]+o.b[2])/2, (o.b[1]+o.b[3])/2]);
+  const hasHead = p => heads.some(h => Math.hypot(p[0]-h[0], p[1]-h[1]) < 2*u);
+  const attach = p => { let best = null, d = 4.5*u, dp = 0; shapes.forEach((s,i) => { const v = boxDist(p, s.b); if (v >= 4.5*u) return; const q = Math.abs(Math.min(p[0]-s.b[0], s.b[2]-p[0], p[1]-s.b[1], s.b[3]-p[1])); if (best === null || v < d || (v === d && q < dp)) { best = i; d = v; dp = q; } }); return best; };
+  function graph(o){
+    const ps = o.pts, segs = [], n = o.stroke && !o.ops.endsWith('h') ? ps.length-1 : ps.length;
+    for (let i = 0; i < n; i++) {
+      const a = ps[i], d = ps[(i+1) % ps.length], dx = Math.abs(a[0]-d[0]), dy = Math.abs(a[1]-d[1]);
+      const s = dy < .35*u && dx > .3*u ? ['h', (a[1]+d[1])/2, Math.min(a[0],d[0]), Math.max(a[0],d[0])] : dx < .35*u && dy > .3*u ? ['v', (a[0]+d[0])/2, Math.min(a[1],d[1]), Math.max(a[1],d[1])] : null;
+      if (!s) continue;
+      const t = segs.find(t => t[0] === s[0] && Math.abs(t[1]-s[1]) < .6*u && s[2] <= t[3]+.6*u && s[3] >= t[2]-.6*u);
+      if (t) { t[2] = Math.min(t[2],s[2]); t[3] = Math.max(t[3],s[3]); } else segs.push(s);
+    }
+    const S = segs.filter(s => s[3]-s[2] > .55*u), P = (s,v) => s[0] === 'h' ? [v,s[1]] : [s[1],v], V = [];
+    const vid = p => { let i = V.findIndex(q => Math.abs(p[0]-q[0]) < .9*u && Math.abs(p[1]-q[1]) < .9*u); if (i < 0) i = V.push(p)-1; return i; };
+    const on = S.map(s => [[s[2], vid(P(s,s[2]))], [s[3], vid(P(s,s[3]))]]);
+    S.forEach((s,i) => S.forEach((t,j) => { if (i !== j) [t[2],t[3]].forEach(v => { const q = P(t,v), al = s[0] === 'h' ? q[0] : q[1], ac = s[0] === 'h' ? q[1] : q[0]; if (Math.abs(ac-s[1]) < .9*u && al > s[2]+.7*u && al < s[3]-.7*u) on[i].push([al, vid(q)]); }); }));
+    const E = [];
+    on.forEach(l => { l.sort((a,b) => a[0]-b[0] || a[1]-b[1]); for (let k = 1; k < l.length; k++) if (l[k-1][1] !== l[k][1]) E.push([V[l[k-1][1]], V[l[k][1]]]); });
+    return E;
+  }
+  const docBoxes = shapes.filter(s => s.t === 'doc' || s.t === 'multi').map(s => s.b);
+  const isShape = o => o.stroke && shapes.some(s => closeBox(o.b, s.b, u) || (s.front && closeBox(o.b, s.front, u)));
+  const items = [];
+  objs.forEach(o => {
+    if (inBand(o.b) || Math.max(W(o),H(o)) <= 4.5*u || isShape(o)) return;
+    const col = o.stroke ? o.sc : o.fc;
+    if (white(col) || (!o.stroke && !(black(col) || Math.min(W(o),H(o)) < 1.3*u || o.ops.length > 6))) return;
+    if (/[cvy]/.test(o.ops) && docBoxes.some(d => closeBox(o.b, d, 3*u))) return;
+    if (o.stroke && shapes.some(s => o.b[0] >= s.b[0]-u && o.b[2] <= s.b[2]+u && o.b[1] >= s.b[1]-u && o.b[3] <= s.b[3]+u)) return;
+    const E = graph(o); if (E.length) items.push({E, col});
+  });
+  const ends = E => { const d = new Map(); E.forEach(e => e.forEach(p => d.set(p, (d.get(p) || 0) + 1))); return [...d].filter(x => x[1] === 1).map(x => x[0]); };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 0; i < items.length && !changed; i++) for (const p of ends(items[i].E)) {
+      if (attach(p) !== null) continue;
+      for (let j = 0; j < items.length; j++) {
+        if (i === j) continue;
+        const q = ends(items[j].E).find(q => Math.abs(p[0]-q[0]) < 2*u && Math.abs(p[1]-q[1]) < 2*u);
+        if (q) { items[i].E.push(...items[j].E.map(e => e.map(x => x === q ? p : x))); items.splice(j,1); changed = true; break; }
+      }
+      if (changed) break;
+    }
+  }
+  const edges = [];
+  items.forEach(it => {
+    const G = new Map();
+    it.E.forEach(([a,b]) => { (G.get(a) || G.set(a,new Set()).get(a)).add(b); (G.get(b) || G.set(b,new Set()).get(b)).add(a); });
+    const term = new Map();
+    G.forEach((nb,v) => { const s = attach(v); if (s !== null && (nb.size === 1 || hasHead(v))) term.set(v,s); });
+    let tg = [...term.keys()].filter(hasHead), src = [...term.keys()].filter(v => !tg.includes(v));
+    if (!tg.length && term.size > 1) { const f = [...term.keys()].sort((a,b) => a[1]-b[1] || a[0]-b[0]); src = [f[0]]; tg = f.slice(1); }
+    src.forEach(s => {
+      const prev = new Map([[s,null]]), q = [s];
+      for (const v of q) G.get(v).forEach(w => { if (!prev.has(w)) { prev.set(w,v); q.push(w); } });
+      tg.forEach(t => {
+        if (!prev.has(t) || term.get(s) === term.get(t)) return;
+        const path = [t]; while (prev.get(path.at(-1))) path.push(prev.get(path.at(-1)));
+        if (!edges.some(x => x.a === term.get(s) && x.b === term.get(t))) edges.push({a:term.get(s), b:term.get(t), pts:path.reverse(), head:hasHead(t), col:it.col});
+      });
+    });
+  });
+  if (!shapes.length) return null;
+
+  /* 文字分給框、表頭格，剩下的是獨立文字 */
+  const area = b => (b[2]-b[0])*(b[3]-b[1]);
+  const slots = [...shapes, ...cells].sort((a,b) => area(a.b)-area(b.b));
+  const loose = [];
+  chars.forEach(c => {
+    const x = (c.x0+c.x1)/2, y = (c.top+c.bottom)/2;
+    const s = slots.find(s => { const b = s.b; if (s.t === 'dia' && Math.abs(x-(b[0]+b[2])/2)/((b[2]-b[0])/2) + Math.abs(y-(b[1]+b[3])/2)/((b[3]-b[1])/2) > 1.2) return false; return x >= b[0]-.5*u && x <= b[2]+.5*u && y >= b[1]-.5*u && y <= b[3]+.5*u; });
+    s ? (s.cs ||= []).push(c) : loose.push(c);
+  });
+  [...shapes, ...cells].forEach(s => {
+    const L = textLines(s.cs || [], u); s.text = L.map(l => l.t).join('\n');
+    s.fs = median(L.flatMap(l => l.l.map(c => c.size))) || 2.4*u;
+    if (L.length > 2) { const lm = Math.min(...L.map(l => l.l[0].x0)) - s.b[0], rm = s.b[2] - Math.max(...L.map(l => l.l.at(-1).x1)); if (rm - lm > 2*u) s.al = 'l'; }
+  });
+  const texts = [];
+  textLines(loose, u).forEach(({l}) => {
+    const parts = [[l[0]]];
+    l.slice(1).forEach(c => c.x0 - parts.at(-1).at(-1).x1 > c.size*1.5 ? parts.push([c]) : parts.at(-1).push(c));
+    parts.forEach(p => { const t = p.map(c => c.c).join('').trim(); if (!t) return;
+      const b = [p[0].x0, Math.min(...p.map(c => c.top)), p.at(-1).x1, Math.max(...p.map(c => c.bottom))];
+      const prev = texts.find(q => Math.abs(q.b[0]-b[0]) < 2*u && b[1]-q.b[3] < 1.5*u && b[1] > q.b[1]);
+      if (prev) { prev.text += '\n' + t; prev.b = [Math.min(prev.b[0],b[0]), prev.b[1], Math.max(prev.b[2],b[2]), b[3]]; } else texts.push({b, text:t, fs:p[0].size});
+    });
+  });
+
+  const K = 7.9 / (2.64*u), X0 = all[0] - 4*u, Y0 = all[1] - 2*u, r = v => Math.round(v*10)/10;
+  const box = b => ({x:r((b[0]-X0)*K), y:r((b[1]-Y0)*K), w:r((b[2]-b[0])*K), h:r((b[3]-b[1])*K)});
+  const H_ = cells.sort((a,b) => area(b.b)-area(a.b)).map((c,i) => ({id:'h'+i, t:'head', text:c.text, fill:c.fill, fs:r(c.fs*K), ...box(c.b)}));
+  trimTitle(H_);
+  const nodes = shapes.map((s,i) => {
+    const n = {id:'s'+i, t:s.t, text:s.text, fs:r(s.fs*K), ...box(s.b)};
+    if (s.fill) n.fill = s.fill;
+    if (s.al) n.al = s.al;
+    if (s.t === 'rect' && s.text.replace(/\n/g,'').length <= 9 && s.b[3]-s.b[1] < 9*u) n.soft = 1;
+    return n;
+  });
+  texts.forEach((t,i) => nodes.push({id:'t'+i, t:'text', text:t.text, fs:r(t.fs*K), ...box(t.b)}));
+  const out = edges.map((e,i) => {
+    const q = e.pts.map(([x,y]) => [r((x-X0)*K), r((y-Y0)*K)]), pts = [q[0]];
+    for (let k = 1; k < q.length-1; k++) { const p = pts.at(-1), a = q[k], b = q[k+1]; if (!((Math.abs(p[0]-a[0]) < 1 && Math.abs(a[0]-b[0]) < 1) || (Math.abs(p[1]-a[1]) < 1 && Math.abs(a[1]-b[1]) < 1))) pts.push(a); }
+    pts.push(q.at(-1));
+    const d = {id:'e'+i, a:'s'+e.a, b:'s'+e.b, pts};
+    if (!e.head) d.nohead = 1;
+    if (!black(e.col)) d.color = e.col;
+    return d;
+  });
+  return {app:'casevora-chart', v:1, hv:2, nodes:[...H_, ...nodes], edges:out};
+}
+async function importPdf(file){
+  let lib; try { lib = await loadPdfJs(); } catch (e) { throw new Error('讀 PDF 的元件下載不了，請確認網路後再試。'); }
+  const doc = await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false, ...(IN_CLAUDE ? {} : {cMapUrl:PDFJS + 'cmaps/', cMapPacked:true})}).promise;
+  const objs = [], chars = []; let off = 0;
+  for (let i = 1; i <= Math.min(doc.numPages, 5); i++) {
+    const page = await doc.getPage(i), r = await readPdfPage(lib, page, off);
+    r.objs.forEach(o => objs.push(o)); r.chars.forEach(c => chars.push(c)); off += page.getViewport({scale:1}).height;
+  }
+  const c = pdfToChart(objs, chars);
+  if (!c) throw new Error('這個 PDF 裡讀不到框。掃描或拍照的 PDF 是整張圖片，沒辦法自動轉。');
+  return c;
+}
+
+/* 標題收齊到最後一欄 */
+function trimTitle(hs){
+  if (hs.length < 3) return;
+  const t = hs.reduce((a,b) => b.w > a.w ? b : a), others = hs.filter(n => n !== t && (n.text || (n.fill && n.fill !== '#ffffff')));
+  if (!others.length) return;
+  const right = Math.max(...others.map(n => n.x+n.w));
+  /* 只有真的是「大標題」（在其他格子上方、橫跨多欄）才收齊 */
+  if (others.some(n => n.y < t.y + t.h - 2 || n.x < t.x - 2) || t.w < 2 * Math.max(...others.map(n => n.w))) return;
+  if (t.x + t.w > right) t.w = Math.round((right - t.x)*10)/10;
+  hs.forEach(n => { if (n !== t && !n.text && n.x + n.w > right + 1) n.w = Math.max(0, Math.round((right - n.x)*10)/10); });
+}
+/* Excel 的佈景主題顏色 */
+function themeColors(xml){
+  if (!xml) return [];
+  const d = new DOMParser().parseFromString(xml, 'application/xml'), sc = d.getElementsByTagName('a:clrScheme')[0];
+  const names = ['lt1','dk1','lt2','dk2','accent1','accent2','accent3','accent4','accent5','accent6'];
+  return names.map(n => { const el = sc && [...sc.children].find(c => c.localName === n)?.firstElementChild; return el ? '#' + (el.getAttribute('lastClr') || el.getAttribute('val')).toLowerCase() : null; });
+}
+function tint(c, t){
+  if (!c || !t) return c;
+  return '#' + [1,3,5].map(i => { const v = parseInt(c.slice(i,i+2),16); return Math.round(t > 0 ? v + (255-v)*t : v*(1+t)).toString(16).padStart(2,'0'); }).join('');
+}
+/* 圖形上方的儲存格＝表頭（含合併儲存格、底色、文字） */
+function sheetHeader(sheetXml, stylesXml, stringsXml, theme, limit){
+  if (!sheetXml) return [];
+  const P = x => new DOMParser().parseFromString(x, 'application/xml'), tags = (d,n) => d ? [...d.getElementsByTagName(n)] : [];
+  const s = P(sheetXml), st = stylesXml && P(stylesXml), strings = stringsXml ? tags(P(stringsXml),'si').map(si => tags(si,'t').map(t => t.textContent).join('')) : [];
+  const color = el => {
+    if (!el) return null;
+    if (el.hasAttribute('rgb')) return '#' + el.getAttribute('rgb').slice(-6).toLowerCase();
+    if (el.hasAttribute('theme')) return tint(theme[+el.getAttribute('theme')], +el.getAttribute('tint') || 0);
+    return null;
+  };
+  const fills = tags(tags(st,'fills')[0],'fill').map(f => { const p = tags(f,'patternFill')[0]; return p?.getAttribute('patternType') === 'solid' ? color(tags(p,'fgColor')[0]) : null; });
+  const borders = tags(tags(st,'borders')[0],'border').map(b => ['left','right','top','bottom'].some(k => tags(b,k)[0]?.hasAttribute('style')));
+  const xfs = tags(tags(st,'cellXfs')[0],'xf').map(x => ({fill:fills[+x.getAttribute('fillId')] || null, border:borders[+x.getAttribute('borderId')]}));
+  const fmt = tags(s,'sheetFormatPr')[0], dw = +fmt?.getAttribute('defaultColWidth') || 9.14, dh = +fmt?.getAttribute('defaultRowHeight') || 15;
+  const cols = tags(s,'col').map(c => ({a:+c.getAttribute('min'), b:+c.getAttribute('max'), w:c.getAttribute('hidden') === '1' ? 0 : +c.getAttribute('width')}));
+  const colW = i => Math.trunc((cols.find(c => i >= c.a && i <= c.b)?.w ?? dw) * 7);
+  const X = [0,0]; for (let i = 1; i < 700; i++) X[i+1] = X[i] + colW(i);
+  const rows = new Map(tags(s,'row').map(r => [+r.getAttribute('r'), r]));
+  const Y = [0,0]; for (let i = 1; i < 200; i++) { const r = rows.get(i); Y[i+1] = Y[i] + (r?.getAttribute('hidden') === '1' ? 0 : (+r?.getAttribute('ht') || dh) * 4/3); }
+  const ref = a => { const m = /^([A-Z]+)(\d+)$/.exec(a); return [[...m[1]].reduce((n,c) => n*26 + c.charCodeAt(0)-64, 0), +m[2]]; };
+  const merges = tags(s,'mergeCell').map(m => m.getAttribute('ref').split(':').map(ref));
+  const out = [], done = new Set();
+  rows.forEach((row, r) => {
+    if (r >= 199 || Y[r+1] > limit + 4) return;
+    let prev = null;
+    tags(row,'c').forEach(c => {
+      const [col] = ref(c.getAttribute('r')); if (col >= 699) return;
+      const m = merges.find(([a,b]) => col >= a[0] && col <= b[0] && r >= a[1] && r <= b[1]);
+      if (m) { if (done.has(m)) return; done.add(m); }
+      const x = xfs[+c.getAttribute('s') || 0] || {}, v = tags(c,'v')[0]?.textContent, type = c.getAttribute('t');
+      const text = type === 's' ? strings[+v] || '' : type === 'inlineStr' ? tags(c,'t').map(t => t.textContent).join('') : v || '';
+      if (!x.fill && !text && !x.border) { prev = null; return; }
+      const [c2, r2] = m ? m[1] : [col, r];
+      const n = {t:'head', x:X[col], y:Y[r], w:X[c2+1]-X[col], h:Y[r2+1]-Y[r], text, fill:x.fill || '#ffffff', fs:12};
+      if (!m && prev && !text && prev.fill === n.fill && Math.abs(prev.x+prev.w-n.x) < 1) { prev.w += n.w; return; }
+      if (n.w > 0 && n.h > 0) { out.push(n); prev = m ? null : n; }
+    });
+  });
+  out.forEach((n,i) => n.id = 'h' + i);
+  return out.length > 1 ? out : [];
+}
+
 /* ---------- 匯入：圖檔、Excel ---------- */
 async function unzip(buf){
   const d = new DataView(buf), u = new Uint8Array(buf), out = {};
@@ -1087,7 +1470,7 @@ async function unzip(buf){
     const method = d.getUint16(p+10,true), size = d.getUint32(p+20,true), nl = d.getUint16(p+28,true), lo = d.getUint32(p+42,true);
     const name = new TextDecoder().decode(u.subarray(p+46, p+46+nl));
     p += 46 + nl + d.getUint16(p+30,true) + d.getUint16(p+32,true);
-    if (!/drawings\/drawing\d+\.xml$|^casevora\/chart\.json$|theme1\.xml$/.test(name)) continue;
+    if (!/drawings\/drawing\d+\.xml$|^casevora\/chart\.json$|theme1\.xml$|styles\.xml$|sharedStrings\.xml$|worksheets\/sheet\d+\.xml$|sheet\d+\.xml\.rels$/.test(name)) continue;
     const s = lo + 30 + d.getUint16(lo+26,true) + d.getUint16(lo+28,true);
     let data = u.subarray(s, s+size);
     if (method === 8) data = await bytesOf(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob());
@@ -1096,12 +1479,18 @@ async function unzip(buf){
   }
   return out;
 }
-function fromDrawing(xml){
+function fromDrawing(xml, theme){
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   const kids = (el, name) => el ? [...el.children].filter(c => c.localName === name) : [];
   const kid = (el, ...names) => names.reduce((e,n) => kids(e,n)[0], el);
   const nodes = [], lines = [], byXl = {};
-  const color = fill => { const c = kid(fill,'srgbClr'); return c ? '#' + c.getAttribute('val').toLowerCase() : null; };
+  const color = fill => {
+    const c = kid(fill,'srgbClr'); if (c) return '#' + c.getAttribute('val').toLowerCase();
+    const k = kid(fill,'schemeClr'); if (!k) return null;
+    const i = {bg1:0,lt1:0,tx1:1,dk1:1,bg2:2,lt2:2,tx2:3,dk2:3,accent1:4,accent2:5,accent3:6,accent4:7,accent5:8,accent6:9}[k.getAttribute('val')];
+    const mod = kid(k,'lumMod'), off = kid(k,'lumOff');
+    return tint(theme[i], off ? +off.getAttribute('val')/1e5 : mod ? +mod.getAttribute('val')/1e5 - 1 : 0) || null;
+  };
   function walk(el, T){
     if (el.localName === 'grpSp') {
       const x = kid(el,'grpSpPr','xfrm'); let U = T;
@@ -1149,7 +1538,8 @@ function fromDrawing(xml){
     const text = kids(tx,'p').map(p => [...p.getElementsByTagName('*')].filter(c => c.localName === 't' || c.localName === 'br').map(c => c.localName === 'br' ? '\n' : c.textContent).join('')).join('\n').replace(/^\n+|\n+$/g,'');
     const sz = tx && [...tx.getElementsByTagName('*')].find(c => c.localName === 'rPr' && c.getAttribute('sz'))?.getAttribute('sz');
     const isText = kid(el,'nvSpPr','cNvSpPr')?.getAttribute('txBox') === '1' && !kid(sp,'solidFill') && !kid(ln,'solidFill');
-    const t = isText ? 'text' : /Multidocument/.test(prst) ? 'multi' : /Document/.test(prst) ? 'doc' : /Decision|diamond/.test(prst) ? 'dia' : /Disk|can|Storage/.test(prst) ? 'cyl' : /Connector$|ellipse/.test(prst) ? 'circ' : 'rect';
+    let t = isText ? 'text' : /Multidocument/.test(prst) ? 'multi' : /Document/.test(prst) ? 'doc' : /Decision|diamond/.test(prst) ? 'dia' : /Disk|can|Storage/.test(prst) ? 'cyl' : /Connector$|ellipse/.test(prst) ? 'circ' : 'rect';
+    if (/^head /.test(kid(el,'nvSpPr','cNvPr')?.getAttribute('name') || '')) t = 'head';
     const n = {id:'x' + nodes.length, t, x:r(x1), y:r(y1), w:r(x2-x1), h:r(y2-y1), text, fs:sz ? Math.round(sz/75*10)/10 : 12};
     const f = color(kid(sp,'solidFill')); if (f && f !== '#ffffff' && !isText) n.fill = f;
     if (kids(tx,'p').some(p => kid(p,'pPr')?.getAttribute('algn') === 'l')) n.al = 'l';
@@ -1164,24 +1554,36 @@ function fromDrawing(xml){
     if (l.color && l.color !== '#000000') e.color = l.color;
     return e;
   });
-  return {app:'casevora-chart', v:1, nodes, edges};
+  return {app:'casevora-chart', v:1, hv:2, nodes, edges};
 }
 async function importChart(file){
   if (!canSet()) return;
   let c = null;
+  const info = $('cplace'); if (info) { info.hidden = false; info.textContent = '讀取檔案中…'; }
   try {
     if (file.size > 2e7) throw new Error('檔案太大');
-    if (/\.xlsx$/i.test(file.name)) {
+    if (/\.pdf$/i.test(file.name)) c = await importPdf(file);
+    else if (/\.xlsx$/i.test(file.name)) {
       const z = await unzip(await file.arrayBuffer());
       if (z['casevora/chart.json']) c = JSON.parse(z['casevora/chart.json']);
       else {
         const ds = Object.keys(z).filter(k => /drawing\d+\.xml$/.test(k)).sort((a,b) => z[b].length - z[a].length);
-        c = ds.length && fromDrawing(z[ds[0]]);
+        const theme = themeColors(z[Object.keys(z).find(k => /theme1\.xml$/.test(k))]);
+        c = ds.length && fromDrawing(z[ds[0]], theme);
+        if (c && !c.nodes.some(n => n.t === 'head')) {
+          const rel = Object.keys(z).find(k => /sheet\d+\.xml\.rels$/.test(k) && z[k].includes(ds[0].split('/').pop()));
+          const sheet = rel ? z[rel.replace('_rels/','').replace('.rels','')] : z['xl/worksheets/sheet1.xml'];
+          const hs = sheetHeader(sheet, z['xl/styles.xml'], z['xl/sharedStrings.xml'], theme, Math.min(...c.nodes.map(n => n.y)));
+          trimTitle(hs); c.nodes.unshift(...hs);
+        }
       }
     } else { const d = JSON.parse(await file.text()); c = d.app === 'casevora-flow' ? d.chart : d; }
-  } catch (e) { return say('讀不懂這個檔案。\n' + (e.message || '')); }
-  if (!validChart(c)) return say('在檔案裡找不到流程圖的框。\n支援：Excel（.xlsx，框要是「圖案」）和本工具匯出的圖檔（.json）。PDF 不能匯入。');
+  } catch (e) { drawChart(); return say('讀不懂這個檔案。\n' + (e.message || '')); }
+  drawChart();
+  if (!validChart(c)) return say('在檔案裡找不到流程圖的框。\n支援：PDF（要是從 Excel、Word 等匯出的，不是掃描圖片）、Excel（.xlsx，框要是「圖案」）和本工具匯出的圖檔（.json）。');
   if (C && !await ask(`讀到 ${c.nodes.length} 個框、${c.edges.length} 條線，取代目前的流程圖？（可按復原救回）`)) return;
+  c.hv = 2;
+  if (SH.on && JSON.stringify(c).length > 250000) return say('這張圖太大，超過共用資料的上限。');
   if (!C) { C = c; saveChart(); return render(); }
   chartChange(() => { C = c; csel.clear(); esel = null; });
   chartAct('fit');
