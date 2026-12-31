@@ -40,6 +40,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}
  .slab{display:block;color:#8796b3;font-size:11px;letter-spacing:.14em;padding:0 12px 6px}
  .sfoot{display:block;margin-top:auto;padding:12px 10px 0;border-top:1px solid rgba(255,255,255,.14);color:#9fb0cf;font-size:12px}
 }
+body.dropping #view{outline:3px dashed var(--gold);outline-offset:4px;background:var(--soft)}
 body.big{padding-left:0}body.big .snav{display:none}
 .ic{display:inline-block;width:22px;text-align:center}
 .phead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}.phead h1{font-size:21px;margin:0}
@@ -509,6 +510,41 @@ async function importSheet(file){
   else { sheet = 'main'; tab = 'list'; }
   render();
 }
+/* ---------- 拖曳檔案、Ctrl+V 匯入 ---------- */
+let taking = false;
+async function takeFiles(files){
+  if (taking || !files.length || $('dlg').open) return;
+  if (!canSet()) return say('你的身分不能匯入。');
+  const list = tab === 'cases', want = list ? /\.(xlsx|csv)$/i : /\.(pdf|xlsx|json)$/i;
+  const ok = [...files].filter(f => want.test(f.name));
+  if (!ok.length) return say(list ? '案件清單只收 Excel（.xlsx）或 CSV。' : '流程圖只收 PDF、Excel（.xlsx）或本工具的圖檔（.json）。\n圖片、截圖、Word、舊的 .xls 讀不了。');
+  taking = true;
+  try {
+    if (list) await importList(ok[0]);
+    else if (tab === 'chart') await importChart(ok[0]);   /* 在圖裡面＝取代這一張（會先問） */
+    else {
+      for (const f of ok) await importSheet(f);
+      if (ok.length > 1) { tab = 'list'; render(); }
+    }
+  } finally { taking = false; }
+}
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('dropping'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+document.addEventListener('drop', e => { document.body.classList.remove('dropping'); if (hasFiles(e)) { e.preventDefault(); takeFiles(e.dataTransfer.files); } });
+document.addEventListener('paste', e => {
+  if ($('dlg').open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  const files = e.clipboardData?.files;
+  if (files?.length) { e.preventDefault(); return takeFiles(files); }
+  if (tab === 'chart') { if (C) { e.preventDefault(); chartAct('paste'); } return; }
+  const text = e.clipboardData?.getData('text/plain') || '';
+  if (tab !== 'cases' || !text.includes('\t') || !canSet()) return;
+  /* 在 Excel 選儲存格複製，直接貼到案件清單 */
+  e.preventDefault();
+  const csv = parseCSV(text.replace(/\r?\n$/,''), '\t').map(r => r.map(v => '"' + v.replace(/"/g,'""') + '"').join(',')).join('\n');
+  importList(new File([csv], '貼上.csv'));
+});
+
 /* 共用模式：備份前把還沒打開過的圖讀下來 */
 async function loadSheets(){
   if (!SH.on) return;
@@ -530,7 +566,7 @@ function viewList(){
     <div class="card"><b>共 ${rows.length} 張</b>${rows.map(x => `<div class="lcard done"><div class="lbody"><button class="ti" data-sheet="${esc(x.id)}">${esc(x.name)}</button>${x.updated ? `<div class="meta"><span>更新：${esc(x.updated)}</span></div>` : ''}
       <div class="lfoot"><button data-sheet="${esc(x.id)}">打開</button>${ed ? `<button class="warn" data-act="delsheet" data-id="${esc(x.id)}">刪除</button>` : ''}</div></div></div>`).join('')
       || '<p class="muted">還沒有流程圖。按「📥 匯入成新流程圖」選 PDF 或 Excel，或按「＋ 新增流程圖」從空白開始。</p>'}</div>
-    <label class="selall noprint"><input type="checkbox" class="flt" id="usecases" ${useCases() ? 'checked' : ''}>顯示案件功能（案件清單、統計分析）</label>`;
+    ${ed ? '<p class="muted noprint">也可以把 PDF、Excel 檔<b>拖進這個畫面</b>，或在電腦裡複製檔案後按 <b>Ctrl+V</b>。</p>' : ''}<label class="selall noprint"><input type="checkbox" class="flt" id="usecases" ${useCases() ? 'checked' : ''}>顯示案件功能（案件清單、統計分析）</label>`;
 }
 
 /* ---------- 案件清單 ---------- */
@@ -655,13 +691,13 @@ function toDate(v){
   const y = +m[1] < 1000 ? +m[1] + 1911 : +m[1];   /* 民國年 */
   return `${y}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
 }
-function parseCSV(t){
+function parseCSV(t, sep = ','){
   const rows = [[]]; let cell = '', quoted = false;
   for (let i = 0; i < t.length; i++) {
     const ch = t[i];
     if (quoted) { if (ch === '"') { if (t[i+1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += ch; }
     else if (ch === '"') quoted = true;
-    else if (ch === ',') { rows.at(-1).push(cell); cell = ''; }
+    else if (ch === sep) { rows.at(-1).push(cell); cell = ''; }
     else if (ch === '\n') { rows.at(-1).push(cell); cell = ''; rows.push([]); }
     else if (ch !== '\r') cell += ch;
   }
@@ -868,6 +904,8 @@ function viewHelp(){
   ${sec('流程圖清單（首頁）', [
     '列出所有流程圖，點名稱就打開。',
     '「📥 匯入成新流程圖」選 PDF 或 Excel，檔名就是流程圖名稱；「＋ 新增流程圖」從空白開始。',
+    '也可以把檔案拖進清單畫面（可一次多個），或複製檔案後按 Ctrl+V。打開某張圖之後拖或貼進去，是取代那一張（會先問）。',
+    '圖片、截圖、Word 讀不了。',
     '打開後最上面的名稱可以直接改。',
     '「刪除」的會放到「最近刪除」，可以還原。',
     '「案件清單、統計分析」預設收起來，要用時勾清單下方的「顯示案件功能」。以下第一到七節和案件有關的部分，勾了才看得到。'], true)}
@@ -884,6 +922,7 @@ function viewHelp(){
     '右邊欄：各狀態件數、最多卡在哪一步、逾期最久的案件。',
     '有填「期限」才會顯示剩幾天或逾期幾天。'])}
   ${sec('三、匯入現有的 Excel 清單', [
+    '可以按按鈕、把檔案拖進案件清單，或在 Excel 選取含欄位名稱的儲存格、複製後到案件清單按 Ctrl+V。',
     '支援 .xlsx 和 .csv（舊的 .xls 請先另存成 .xlsx）。只讀第一個工作表。',
     '要有一列欄位名稱，例如：<b>編號、建立日期、客戶名稱、品項、負責人、期限、狀態、結案日期</b>。',
     '其他欄位不會丟掉，會放在該案件的「其他資料」。',
@@ -1510,7 +1549,7 @@ document.addEventListener('keydown', e => {
   if (tab !== 'chart' || !C || $('dlg').open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
   const k = /^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : e.key.toLowerCase(), m = e.ctrlKey || e.metaKey;
   const a = k === 'delete' || k === 'backspace' ? 'del' : m && k === 'z' ? (e.shiftKey ? 'redo' : 'undo') : m && k === 'y' ? 'redo' : m && k === 'c' ? 'copy' : m && k === 'v' ? 'paste' : m && k === 'a' ? 'all' : null;
-  if (a) { e.preventDefault(); chartAct(a); }
+  if (a && a !== 'paste') { e.preventDefault(); chartAct(a); }
 });
 
 /* ---------- 匯出：圖片、PDF、Word、Excel ---------- */
