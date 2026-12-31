@@ -41,7 +41,15 @@ label{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}
  .sfoot{display:block;margin-top:auto;padding:12px 10px 0;border-top:1px solid rgba(255,255,255,.14);color:#9fb0cf;font-size:12px}
 }
 body.dropping #view{outline:3px dashed var(--gold);outline-offset:4px;background:var(--soft)}
-body.big{padding-left:0}body.big .snav{display:none}
+body.big{padding-left:0}
+.guide h2{font-size:17px;margin:18px 0 10px}.guide h2:first-child{margin-top:0}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.pics figure{margin:0;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;color:#16213a}
+.pics h3{margin:0 0 8px;font-size:15px}.pics h3 span{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:#16213a;color:#fff;text-align:center;font-size:12px;margin-right:8px}
+.pics figcaption{font-size:13.5px;margin-top:8px;line-height:1.6}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.leg{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;color:#16213a;text-align:center}
+.leg small{color:#5b6475}body.big .snav{display:none}
 .ic{display:inline-block;width:22px;text-align:center}
 .phead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}.phead h1{font-size:21px;margin:0}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
@@ -484,7 +492,7 @@ function watchSheet(id){
   }, () => {});
 }
 function openSheet(id){
-  sheet = id; C = null; undoS = []; redoS = []; csel.clear(); esel = null; cpos = [0,0]; cz = 1; headEdit = false; placing = null; tab = 'chart';
+  sheet = id; C = null; undoS = []; redoS = []; csel.clear(); esel = null; cpos = [0,0]; cz = 1; headEdit = true; placing = null; tab = 'chart';
   watchSheet(id); render();
 }
 function freshId(){ return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
@@ -898,9 +906,33 @@ function recordHTML(c){
     <h3>操作紀錄</h3>${c.log.map(l => `<div style="white-space:pre-line"><span class="muted">${esc(l.t)}</span>　${esc(l.text)}</div>`).join('') || '<p class="muted">無</p>'}`;
 }
 
+/* 使用說明的示意圖 */
+function helpPics(){
+  const svg = (w,h,inner) => `<svg viewBox="0 0 ${w} ${h}" width="${w}" style="max-width:100%;height:auto" fill="#fff" stroke="#16213a" stroke-width="1.2" aria-hidden="true">${inner}</svg>`;
+  const tx = (x,y,t,extra='') => `<text x="${x}" y="${y}" text-anchor="middle" font-size="12" stroke="none" fill="#16213a" ${extra}>${t}</text>`;
+  const box = (x,y,w,h,t) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3"/>${tx(x+w/2, y+h/2+4, t)}`;
+  const arrow = (x1,y,x2) => `<path d="M${x1} ${y}H${x2}M${x2-7} ${y-4}L${x2} ${y}L${x2-7} ${y+4}" fill="none"/>`;
+  const dot = (x,y) => `<circle cx="${x}" cy="${y}" r="5" fill="#2563eb" stroke="#fff"/>`;
+  const card = (n, title, pic, text) => `<figure><h3>${n ? `<span>${n}</span>` : ''}${title}</h3>${pic}<figcaption>${text}</figcaption></figure>`;
+  const file = (x,t) => `<path d="M${x} 14h30l10 10v40h-40z"/>${tx(x+20,50,t,'font-weight="700"')}`;
+  const shapes = [['rect','作業','要做的事'],['dia','判斷','是／否、合格與否'],['doc','表單／文件','一張表單或文件'],['multi2','一式兩聯','兩聯的單據'],['multi','多表單','好幾份表單'],['arrow','流動方向','單獨的箭頭'],['text','文字方塊','補充說明'],['cyl','貨物','貨品、資料'],['circ','接點','線太長時用 A、B 接續']];
+  const legend = shapes.map(([t,name,use]) => {
+    const w = t === 'cyl' ? 34 : t === 'circ' ? 30 : 70, x = 45 - w/2;
+    const pic = t === 'arrow' ? arrow(10,24,80) : t === 'text' ? tx(45,28,'說明文字') : `<g fill="${t === 'cyl' ? CYL : '#fff'}">${shapePath({t, x, y:8, w, h:t === 'circ' ? 30 : 34})}</g>`;
+    return `<div class="leg">${svg(90,48,pic)}<b>${name}</b><small>${use}</small></div>`;
+  }).join('');
+  return `<h2>看圖就會</h2><div class="pics">
+  ${card(1,'放進流程圖', svg(240,80, file(10,'PDF') + file(58,'Excel') + arrow(108,40,140) + '<rect x="146" y="12" width="86" height="58" rx="6" stroke-dasharray="5 4"/>' + tx(189,45,'清單畫面')), '按「📥 匯入成新流程圖」，或把檔案<b>拖進畫面</b>，或複製檔案後按 <b>Ctrl+V</b>。')}
+  ${card(2,'點兩下改字', svg(240,80, box(50,18,120,44,'作業名稱') + '<path d="M150 46l0 22 6-6 5 10 6-3-5-10 9 0z" fill="#16213a"/>'), '框和表頭都能改。打完按 <b>Enter</b>；要換行按 Shift+Enter。')}
+  ${card(3,'拖藍點接箭頭', svg(240,80, box(12,24,78,32,'作業') + dot(92,40) + arrow(98,40,148) + box(150,24,78,32,'下一步')), '點一下框，從藍點拖到另一個框。拖框可移動，拖右下角方塊可改大小。')}
+  ${card(4,'新增圖案', svg(240,80, box(8,24,62,30,'＋作業') + arrow(76,39,112) + '<rect x="118" y="8" width="114" height="64" rx="6" stroke-dasharray="5 4"/>' + box(140,24,70,32,'打字') + '<circle cx="204" cy="52" r="9" fill="none" stroke="#2563eb"/>'), '打開「編輯工具」按圖案，再<b>點畫面上要放的位置</b>。')}
+  ${card(5,'改錯了就復原', svg(240,80, box(30,24,80,32,'↶ 復原') + box(130,24,80,32,'↷ 重做')), '或按 <b>Ctrl+Z</b>。刪掉整張圖，可到「最近刪除」還原。')}
+  ${card(6,'匯出', svg(240,80, box(20,24,58,32,'流程圖') + arrow(84,40,118) + file(124,'PDF') + file(172,'Excel')), '可匯出 PDF、Excel、Word、圖片。要換電腦，先「下載備份」。')}
+  </div><h2>圖案一覽</h2><div class="legend">${legend}</div><h2>詳細說明</h2>`;
+}
 function viewHelp(){
   const sec = (t, items, open) => `<details ${open ? 'open' : ''}><summary>${t}</summary><ul>${items.filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
-  $('view').innerHTML = `<div class="phead"><h1>使用說明</h1></div><div class="card guide">
+  $('view').innerHTML = `<div class="phead"><h1>使用說明</h1></div><div class="card guide">${helpPics()}
   ${sec('流程圖清單（首頁）', [
     '列出所有流程圖，點名稱就打開。',
     '「📥 匯入成新流程圖」選 PDF 或 Excel，檔名就是流程圖名稱；「＋ 新增流程圖」從空白開始。',
@@ -940,6 +972,7 @@ function viewHelp(){
     '匯入：PDF（要從 Excel、Word 等匯出的，掃描或拍照讀不到）、Excel（框要是「圖案」）、本工具圖檔。匯入後請對照原稿檢查線有沒有接錯。',
     '新增圖案：「編輯工具」裡按作業、判斷、表單／文件、一式兩聯、多表單、流動方向、文字方塊、貨物、接點，再點圖上要放的位置，放好就能直接打字。位置不夠用「↕ 插入空白」。',
     '單獨的流動方向箭頭：拖線可移動，拖藍點可改長度和方向。要接兩個框，改用框上的藍點拉線。',
+    '匯入後所有框、線、表頭都能改。怕不小心拖到表頭，可按「🔒 鎖定表頭」。',
     '連點兩下框改字（手機：選取後按「✎ 改字」）。拖曳框可移動；選一個框後從藍點拖到另一框就是新箭頭。',
     '字體大小：點框後在「字體」欄打數字。底色在「編輯工具」裡選。按錯用「復原」或 Ctrl+Z。',
     '匯出：PDF、Word、圖片、Excel、圖檔。「⛶ 放大畫面」可看大圖。',
@@ -1121,8 +1154,8 @@ const validChart = c => c && c.app === 'casevora-chart' && Array.isArray(c.nodes
   && c.edges.every(e => /^[\w-]+$/.test(e.id) && Array.isArray(e.pts) && e.pts.length > 1 && e.pts.every(p => p.every(Number.isFinite)) && (!e.color || /^#[0-9a-f]{6}$/i.test(e.color)));
 const N = id => C.nodes.find(n => n.id === id);
 const isHead = n => n.t === 'head';
-let headEdit = false;
-const locked = n => isHead(n) && !headEdit;   /* 表頭平常固定，按「編輯表頭」才能拖 */
+let headEdit = true;
+const locked = n => isHead(n) && !headEdit;   /* 預設全部可改；怕誤拖表頭可按「鎖定表頭」 */
 function fixHead(c){
   if (!c) return c;
   if (!c.hv) {   /* 舊版存下來的流程圖：表頭換成照原稿格線重做的版本 */
@@ -1308,7 +1341,7 @@ function history_(from, to){
   to.push(snap()); C = JSON.parse(from.pop()); csel.clear(); esel = null; saveChart(); drawChart();
 }
 function delSel(){
-  if (!headEdit && [...csel].some(id => isHead(N(id)))) return say('要刪表頭格子，請先按「編輯表頭」。');
+  if (!headEdit && [...csel].some(id => isHead(N(id)))) return say('表頭目前鎖定中，要刪請先按「表頭已鎖定（按此解鎖）」。');
   if (!csel.size && !esel) return;
   chartChange(() => {
     C.nodes = C.nodes.filter(n => !csel.has(n.id));
@@ -1389,7 +1422,7 @@ function viewChart(){
     ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, shapeIcon(k) + '＋' + t)).join('')}</div>
     <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}<label class="sw2">字體 <input type="number" id="cfs" min="4" max="100" step="1" inputmode="numeric" placeholder="大小"></label>${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div>
     <div class="row">底色：${FILLS.map(c => `<button data-c="fill:${c}" class="sw" style="background:${c}" aria-label="底色 ${c}"></button>`).join('')}${b('fill:','無色')}<label class="sw2">自選 <input type="color" id="cfill" value="#ffd966"></label></div>
-    <div class="row">${b('headedit', headEdit ? '✔ 表頭編輯中（按此結束）' : '✎ 編輯表頭', headEdit ? 'pri' : '')}${headEdit ? b('add:head','＋表頭格') + '<span class="muted">拖右下角方塊可調寬度，右邊的欄和框會一起移。</span>' : ''}</div></details>` : ''}
+    <div class="row">${b('headedit', headEdit ? '🔒 鎖定表頭' : '🔓 表頭已鎖定（按此解鎖）', headEdit ? '' : 'pri')}${headEdit ? b('add:head','＋表頭格') + '<span class="muted">拖右下角方塊可調寬度，右邊的欄和框會一起移。</span>' : ''}</div></details>` : ''}
     <div class="row">${C ? b('zoom:-1','－') + '<span id="czoom" style="min-width:44px;text-align:center"></span>' + b('zoom:1','＋') + b('fit','看全圖') : ''}${C ? b('big', big ? '✕ 結束放大' : '⛶ 放大畫面', 'pri') : ''}<span class="grow"></span>
     ${C ? b('pdf','匯出 PDF','pri') + b('xlsx','匯出 Excel') + b('docx','匯出 Word') + b('png','匯出圖片') + b('json','匯出圖檔') : ''}${ed ? b('import','📥 匯入 PDF／Excel／圖檔') : ''}</div>
     <div class="muted">${ed ? '連點兩下框改字（手機：選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。拖曳框可移動；選一個框後從藍點拖到另一框就是新箭頭。' : '你目前只能檢視與匯出。'} <b id="cinfo"></b></div></div>
