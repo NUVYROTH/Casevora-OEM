@@ -2001,8 +2001,25 @@ function tint(c, t){
   if (!c || !t) return c;
   return '#' + [1,3,5].map(i => { const v = parseInt(c.slice(i,i+2),16); return Math.round(t > 0 ? v + (255-v)*t : v*(1+t)).toString(16).padStart(2,'0'); }).join('');
 }
+/* 工作表的欄寬、列高 → 每一欄、列的像素位置（欄、列從 0 起算） */
+const INDEXED = '000000 ffffff ff0000 00ff00 0000ff ffff00 ff00ff 00ffff 800000 008000 000080 808000 800080 008080 c0c0c0 808080 9999ff 993366 ffffcc ccffff 660066 ff8080 0066cc ccccff 000080 ff00ff ffff00 00ffff 800080 800000 008080 0000ff 00ccff ccffff ccffcc ffff99 99ccff ff99cc cc99ff ffcc99 3366ff 33cccc 99cc00 ffcc00 ff9900 ff6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333'.split(' ');
+function sheetGrid(sheetXml, stylesXml){
+  if (!sheetXml) return null;
+  const P = x => new DOMParser().parseFromString(x, 'application/xml'), tags = (d,n) => d ? [...d.getElementsByTagName(n)] : [];
+  const s = P(sheetXml), font = stylesXml && tags(tags(P(stylesXml),'fonts')[0],'font')[0];
+  const mdw = +tags(font,'sz')[0]?.getAttribute('val') >= 12 ? 8 : 7;   /* 預設字型的數字寬 */
+  const fmt = tags(s,'sheetFormatPr')[0], dh = +fmt?.getAttribute('defaultRowHeight') || 15;
+  const dw = +fmt?.getAttribute('defaultColWidth') * mdw || Math.ceil(((+fmt?.getAttribute('baseColWidth') || 8) * mdw + 5) / 8) * 8;
+  const cols = tags(s,'col').map(c => ({a:+c.getAttribute('min'), b:+c.getAttribute('max'), w:c.getAttribute('hidden') === '1' ? 0 : Math.round(+c.getAttribute('width') * mdw)}));
+  const rows = new Map(tags(s,'row').map(r => [+r.getAttribute('r'), r]));
+  const xs = [0], ys = [0];
+  const x = c => { while (xs.length <= c) { const i = xs.length; xs.push(xs[i-1] + (cols.find(k => i >= k.a && i <= k.b)?.w ?? dw)); } return xs[c]; };
+  const y = r => { while (ys.length <= r) { const i = ys.length, e = rows.get(i); ys.push(ys[i-1] + (e?.getAttribute('hidden') === '1' ? 0 : (+e?.getAttribute('ht') || dh) * 4/3)); } return ys[r]; };
+  return {x, y};
+}
 /* 圖形上方的儲存格＝表頭（含合併儲存格、底色、文字） */
 function sheetHeader(sheetXml, stylesXml, stringsXml, theme, limit){
+  const grid = sheetGrid(sheetXml, stylesXml);
   if (!sheetXml) return [];
   const P = x => new DOMParser().parseFromString(x, 'application/xml'), tags = (d,n) => d ? [...d.getElementsByTagName(n)] : [];
   const s = P(sheetXml), st = stylesXml && P(stylesXml), strings = stringsXml ? tags(P(stringsXml),'si').map(si => tags(si,'t').map(t => t.textContent).join('')) : [];
@@ -2010,22 +2027,18 @@ function sheetHeader(sheetXml, stylesXml, stringsXml, theme, limit){
     if (!el) return null;
     if (el.hasAttribute('rgb')) return '#' + el.getAttribute('rgb').slice(-6).toLowerCase();
     if (el.hasAttribute('theme')) return tint(theme[+el.getAttribute('theme')], +el.getAttribute('tint') || 0);
+    if (el.hasAttribute('indexed')) return INDEXED[+el.getAttribute('indexed') - 8] ? '#' + INDEXED[+el.getAttribute('indexed') - 8] : null;
     return null;
   };
   const fills = tags(tags(st,'fills')[0],'fill').map(f => { const p = tags(f,'patternFill')[0]; return p?.getAttribute('patternType') === 'solid' ? color(tags(p,'fgColor')[0]) : null; });
   const borders = tags(tags(st,'borders')[0],'border').map(b => ['left','right','top','bottom'].some(k => tags(b,k)[0]?.hasAttribute('style')));
   const xfs = tags(tags(st,'cellXfs')[0],'xf').map(x => ({fill:fills[+x.getAttribute('fillId')] || null, border:borders[+x.getAttribute('borderId')]}));
-  const fmt = tags(s,'sheetFormatPr')[0], dw = +fmt?.getAttribute('defaultColWidth') || 9.14, dh = +fmt?.getAttribute('defaultRowHeight') || 15;
-  const cols = tags(s,'col').map(c => ({a:+c.getAttribute('min'), b:+c.getAttribute('max'), w:c.getAttribute('hidden') === '1' ? 0 : +c.getAttribute('width')}));
-  const colW = i => Math.trunc((cols.find(c => i >= c.a && i <= c.b)?.w ?? dw) * 7);
-  const X = [0,0]; for (let i = 1; i < 700; i++) X[i+1] = X[i] + colW(i);
   const rows = new Map(tags(s,'row').map(r => [+r.getAttribute('r'), r]));
-  const Y = [0,0]; for (let i = 1; i < 200; i++) { const r = rows.get(i); Y[i+1] = Y[i] + (r?.getAttribute('hidden') === '1' ? 0 : (+r?.getAttribute('ht') || dh) * 4/3); }
   const ref = a => { const m = /^([A-Z]+)(\d+)$/.exec(a); return [[...m[1]].reduce((n,c) => n*26 + c.charCodeAt(0)-64, 0), +m[2]]; };
   const merges = tags(s,'mergeCell').map(m => m.getAttribute('ref').split(':').map(ref));
   const out = [], done = new Set();
   rows.forEach((row, r) => {
-    if (r >= 199 || Y[r+1] > limit + 4) return;
+    if (r >= 199 || grid.y(r) > limit + 4) return;
     let prev = null;
     tags(row,'c').forEach(c => {
       const [col] = ref(c.getAttribute('r')); if (col >= 699) return;
@@ -2035,7 +2048,8 @@ function sheetHeader(sheetXml, stylesXml, stringsXml, theme, limit){
       const text = type === 's' ? strings[+v] || '' : type === 'inlineStr' ? tags(c,'t').map(t => t.textContent).join('') : v || '';
       if (!x.fill && !text && !x.border) { prev = null; return; }
       const [c2, r2] = m ? m[1] : [col, r];
-      const n = {t:'head', x:X[col], y:Y[r], w:X[c2+1]-X[col], h:Y[r2+1]-Y[r], text, fill:x.fill || '#ffffff', fs:12};
+      const r1 = v => Math.round(v*10)/10;
+      const n = {t:'head', x:r1(grid.x(col-1)), y:r1(grid.y(r-1)), w:r1(grid.x(c2)-grid.x(col-1)), h:r1(grid.y(r2)-grid.y(r-1)), text, fill:x.fill || '#ffffff', fs:12};
       if (!m && prev && !text && prev.fill === n.fill && Math.abs(prev.x+prev.w-n.x) < 1) { prev.w += n.w; return; }
       if (n.w > 0 && n.h > 0) { out.push(n); prev = m ? null : n; }
     });
@@ -2063,7 +2077,7 @@ async function unzip(buf){
   }
   return out;
 }
-function fromDrawing(xml, theme){
+function fromDrawing(xml, theme, grid){
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   const kids = (el, name) => el ? [...el.children].filter(c => c.localName === name) : [];
   const kid = (el, ...names) => names.reduce((e,n) => kids(e,n)[0], el);
@@ -2102,8 +2116,13 @@ function fromDrawing(xml, theme){
         pts = [...path.children].map(c => kid(c,'pt')).filter(Boolean).map(p => [x1 + +p.getAttribute('x')/pw*(x2-x1), y1 + +p.getAttribute('y')/ph*(y2-y1)]);
       } else {
         const fh = x.getAttribute('flipH') === '1', fv = x.getAttribute('flipV') === '1', rot = ((+x.getAttribute('rot') || 0)/5400000) % 4;
-        const bent = /^bent/.test(prst);
-        let q = bent ? [[0,0],[.5,0],[.5,1],[1,1]] : [[0,0],[1,1]];
+        /* 轉折線：照 Excel 記的轉折位置 */
+        const adj = k => { const g = [...(kid(sp,'prstGeom','avLst')?.children || [])].find(g => g.getAttribute('name') === 'adj' + k); return g ? +g.getAttribute('fmla').slice(4)/1e5 : .5; };
+        let q = prst === 'bentConnector2' ? [[0,0],[1,0],[1,1]]
+          : prst === 'bentConnector3' ? [[0,0],[adj(1),0],[adj(1),1],[1,1]]
+          : prst === 'bentConnector4' ? [[0,0],[adj(1),0],[adj(1),adj(2)],[1,adj(2)],[1,1]]
+          : prst === 'bentConnector5' ? [[0,0],[adj(1),0],[adj(1),adj(2)],[adj(3),adj(2)],[adj(3),1],[1,1]]
+          : [[0,0],[1,1]];
         const mx = (x1+x2)/2, my = (y1+y2)/2;
         pts = q.map(([a,b]) => {
           let dx = ((fh ? 1-a : a) - .5) * (x2-x1), dy = ((fv ? 1-b : b) - .5) * (y2-y1);
@@ -2129,7 +2148,27 @@ function fromDrawing(xml, theme){
     if (kids(tx,'p').some(p => kid(p,'pPr')?.getAttribute('algn') === 'l')) n.al = 'l';
     nodes.push(n); if (xlid) byXl[xlid] = n;
   }
-  [...doc.documentElement.children].forEach(a => [...a.children].forEach(c => walk(c, (x,y) => [x,y])));
+  /* 位置以儲存格錨點為準（Excel 畫面就是照這個畫）；圖形裡另存的座標常常是舊的 */
+  const num = (el, k) => +kid(el,k)?.textContent || 0;
+  const cell = m => [grid.x(num(m,'col')) * EMU + num(m,'colOff'), grid.y(num(m,'row')) * EMU + num(m,'rowOff')];
+  [...doc.documentElement.children].forEach(a => [...a.children].forEach(c => {
+    let T = (x,y) => [x,y];
+    const xf = grid && (c.localName === 'grpSp' ? kid(c,'grpSpPr','xfrm') : c.localName === 'sp' || c.localName === 'cxnSp' ? kid(c,'spPr','xfrm') : null);
+    if (xf && (a.localName === 'twoCellAnchor' || a.localName === 'oneCellAnchor')) {
+      const at = (t,k) => +kid(xf,t)?.getAttribute(k) || 0;
+      let ox = at('off','x'), oy = at('off','y'), w = at('ext','cx'), h = at('ext','cy');
+      const quarter = Math.round((+xf.getAttribute('rot') || 0)/5400000) % 2 && c.localName !== 'grpSp';
+      const [px,py] = cell(kid(a,'from'));
+      let pw, ph;
+      if (a.localName === 'twoCellAnchor') { const [qx,qy] = cell(kid(a,'to')); pw = qx-px; ph = qy-py; }
+      else { pw = +kid(a,'ext')?.getAttribute('cx') || 0; ph = +kid(a,'ext')?.getAttribute('cy') || 0; }
+      if (quarter) {   /* 轉 90／270 度：錨點框是「看到的」外框，原本的寬高要對調 */
+        const mx = px + pw/2, my = py + ph/2, cx = ox + w/2, cy = oy + h/2;
+        T = (x,y) => [mx + (w ? (x-cx)*ph/w : x-cx), my + (h ? (y-cy)*pw/h : y-cy)];
+      } else T = (x,y) => [px + (w ? (x-ox)*pw/w : x-ox), py + (h ? (y-oy)*ph/h : y-oy)];
+    }
+    walk(c, T);
+  }));
   if (!nodes.length) return null;
   const near = p => { let best = null, d = 16; nodes.forEach(n => { if (n.t === 'head') return; const v = Math.hypot(Math.max(n.x-p[0],0,p[0]-n.x-n.w), Math.max(n.y-p[1],0,p[1]-n.y-n.h)); if (v < d) { d = v; best = n; } }); return best; };
   const edges = lines.map((l,i) => {
@@ -2153,10 +2192,10 @@ async function importChart(file){
       else {
         const ds = Object.keys(z).filter(k => /drawing\d+\.xml$/.test(k)).sort((a,b) => z[b].length - z[a].length);
         const theme = themeColors(z[Object.keys(z).find(k => /theme1\.xml$/.test(k))]);
-        c = ds.length && fromDrawing(z[ds[0]], theme);
+        const rel = ds.length && Object.keys(z).find(k => /sheet\d+\.xml\.rels$/.test(k) && z[k].includes(ds[0].split('/').pop()));
+        const sheet = rel ? z[rel.replace('_rels/','').replace('.rels','')] : z['xl/worksheets/sheet1.xml'];
+        c = ds.length && fromDrawing(z[ds[0]], theme, sheetGrid(sheet, z['xl/styles.xml']));
         if (c && !c.nodes.some(n => n.t === 'head')) {
-          const rel = Object.keys(z).find(k => /sheet\d+\.xml\.rels$/.test(k) && z[k].includes(ds[0].split('/').pop()));
-          const sheet = rel ? z[rel.replace('_rels/','').replace('.rels','')] : z['xl/worksheets/sheet1.xml'];
           const hs = sheetHeader(sheet, z['xl/styles.xml'], z['xl/sharedStrings.xml'], theme, Math.min(...c.nodes.map(n => n.y)));
           trimTitle(hs); c.nodes.unshift(...hs);
         }
