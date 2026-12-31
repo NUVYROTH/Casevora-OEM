@@ -26,8 +26,43 @@ button:disabled{opacity:.45;cursor:default}
 input,textarea,select{width:100%;background:#fff;border:1px solid var(--field);border-radius:7px;padding:7px 9px}
 textarea{resize:vertical;min-height:70px}
 label{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.tabs button.on{background:var(--brand);color:#fffdf8}
+.snav{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.snav button{flex:none;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.snav button.on{background:var(--brand);color:#fffdf8}
+.sbrand,.slab,.sfoot{display:none}
+@media(min-width:900px){
+ body{padding-left:216px}header{display:none}
+ .snav{position:fixed;left:0;top:0;bottom:0;width:216px;flex-direction:column;gap:4px;margin:0;padding:16px 12px;background:#1a2a44;overflow:auto;z-index:10}
+ .snav button{border:0;background:none;color:#d6deec;font-weight:600;padding:10px 12px;border-radius:10px}
+ .snav button:hover{background:rgba(255,255,255,.08)}
+ .snav button.on{background:#2c4166;color:#fff}
+ .sbrand{display:block;padding:0 8px 14px}.sbrand .bname{font-size:32px}.sbrand small{display:block;color:#9fb0cf;letter-spacing:.14em;font-size:10.5px}
+ .slab{display:block;color:#8796b3;font-size:11px;letter-spacing:.14em;padding:0 12px 6px}
+ .sfoot{display:block;margin-top:auto;padding:12px 10px 0;border-top:1px solid rgba(255,255,255,.14);color:#9fb0cf;font-size:12px}
+}
+body.big{padding-left:0}body.big .snav{display:none}
+.ic{display:inline-block;width:22px;text-align:center}
+.phead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}.phead h1{font-size:21px;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:10px 14px;text-align:left}
+.kpi.bad{border-left-color:var(--bad)}.kpi span{display:block;color:var(--muted);font-size:13px}.kpi b{font-size:28px}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px;align-items:start}
+.flt-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+.lcard{display:flex;gap:10px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:10px 12px;margin-top:8px;background:var(--card)}
+.lcard.done{border-left-color:var(--ok)}.lcard.late{border-left-color:var(--bad)}
+.lcard input[type=checkbox],.selall input{width:18px;height:18px;flex:none;margin-top:3px}
+.selall{display:inline-flex;gap:6px;align-items:center;margin:0;color:var(--ink)}
+.lbody{flex:1;min-width:0}.lbody .ti{border:0;background:none;padding:0;font-weight:700;font-size:16px;text-align:left}
+.meta{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--muted);font-size:13px}
+.lfoot{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:4px}.lfoot button{padding:3px 12px;font-size:13px}
+.late-t{color:var(--bad);font-weight:700;font-size:13px}
+.sline{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}.sline:last-child{border:0}
+.hb{display:grid;grid-template-columns:minmax(70px,180px) minmax(0,1fr) 40px;gap:8px;align-items:center;margin:5px 0;font-size:13.5px}
+.hb i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--brand);min-width:2px}.hb b{text-align:right}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}.sgrid .card{margin:0}
+.guide details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px}.guide summary{cursor:pointer;font-weight:700}
+@media(max-width:1100px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.kpis,.flt-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
 .honest{border-left:4px solid var(--gold);font-size:13.5px;padding:8px 12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -111,18 +146,19 @@ ul{padding-left:20px;margin:4px 0}
  .chart,.listwrap{max-height:none}.chart{max-height:72vh}
  .bname{font-size:32px}
 }
-@media print{header,.tabs,.noprint,.panel{display:none!important}.chart,.listwrap{max-height:none;overflow:visible}.work{display:block}body{background:#fff}main{max-width:none;padding:0}.canvas,.lanes{zoom:.65}.lanes{position:static}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{body{padding:0!important}header,.snav,.noprint,.panel{display:none!important}.chart,.listwrap{max-height:none;overflow:visible}.work{display:block}body{background:#fff}main{max-width:none;padding:0}.canvas,.lanes{zoom:.65}.lanes{position:static}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
 <header><div class="tbin"><span class="bname">Casevoras</span><span class="bsub" id="apptitle">流程圖</span><span class="muted" id="ver" style="color:#e2c891"></span></div></header>
 <main>
 <div class="card honest" id="honest">資料只存在<b>這台裝置的這個瀏覽器</b>，別人看不到，也不會同步到其他裝置。清除瀏覽器資料會一起消失，請定期按「下載備份」。</div>
-<nav class="tabs" id="tabs"></nav>
+<nav class="snav" id="tabs" aria-label="功能選單"></nav>
 <div id="view"></div>
 </main>
 <dialog id="dlg"><p id="dlgmsg"></p><div class="row" style="justify-content:flex-end"><button id="dlgno">取消</button><button id="dlgyes" class="pri">確定</button></div></dialog>
 <input type="file" id="file" accept=".json,application/json" hidden>
+<input type="file" id="listfile" accept=".xlsx,.csv,text/csv" hidden>
 <script>
 'use strict';
 const EMBEDDED_FLOW = null;
@@ -252,9 +288,13 @@ async function shStart(){
         c = fixHead(validChart(c) ? c : BASE_CHART && copy(BASE_CHART));
         if (c && JSON.stringify(c) !== JSON.stringify(C) && !d.metadata?.hasPendingWrites) { C = c; store.chart = c; undoS = []; redoS = []; csel.clear(); esel = null; if (tab === 'chart') shRender(); }
       }, fail);
+      SH.db.doc('cfg/opts').onSnapshot(d => {
+        let o = {}; try { if (d.exists) o = JSON.parse(d.data().s); } catch (e) {}
+        if (!same(o, store.opts || {})) { store.opts = o; if (tab === 'opts' || tab === 'record') shRender(); }
+      }, () => {});
       SH.db.doc('cfg/flow').onSnapshot(d => {
         let f = null; try { if (d.exists) f = JSON.parse(d.data().s); } catch (e) {}
-        f = validFlow(f) ? f : copy(EMBEDDED_FLOW);
+        f = validFlow(f) ? f : copy(EMBEDDED_FLOW || DEFAULT_FLOW);
         if (!same(f, F)) { setFlow(f); store.flow = f; shRender(); }
       }, fail);
     }
@@ -321,7 +361,7 @@ function setFlow(f){
 }
 
 /* ---------- 案件狀態 ---------- */
-let editing = false, linking = null, dragged = false, tab = 'chart', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
+let editing = false, linking = null, dragged = false, tab = 'cases', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
 const theCase = () => store.cases.find(c => c.id === cur && !c.deleted);
 const stepOf = (c,id) => c.steps[id] || (c.steps[id] = {f:{}});
 function states(c){
@@ -387,41 +427,243 @@ function render(){
     $('view').innerHTML = `<div class="card">${SH.state === 'loading' ? '<p>正在連接共用資料…</p>' : SH.state === 'error' ? '<h2>連不上共用資料</h2><p>請用 claude.ai 網頁登入後開啟，或重新整理再試一次。</p>' : '<h2>等待管理者設定身分</h2><p>你的名字已經送出。管理者設定好之後，這個畫面會自動更新。</p>'}</div>`;
     return;
   }
-  const tabs = [['chart','流程圖'], ['cases','案件列表']];
   if (tab !== 'flow') { editing = false; linking = null; }
-  if (cur && theCase()) tabs.push(['flow','流程操作'], ['record','案件紀錄']);
-  if (isMgr()) { const n = SH.reqs.filter(r => !SH.roles[r.id] && r.id !== SH.uid).length; tabs.push(['team', '👥 人員設定' + (n ? '（' + n + '）' : '')]); }
-  tabs.push(['help','使用說明']);
-  if (!tabs.some(t => t[0] === tab)) tab = 'chart';
-  $('tabs').innerHTML = tabs.map(([k,l]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
-  $('honest').hidden = tab === 'flow' || tab === 'chart';
-  if (!F && tab !== 'chart' && tab !== 'help') { $('view').innerHTML = `<div class="card"><h2>案件功能要先匯入流程設定檔</h2><p>只要編輯流程圖，到「流程圖」分頁直接匯入 PDF 或 Excel 就可以。這個網站只放操作工具，不含任何公司的流程內容。請匯入你保管的流程設定檔（.json），匯入後存在這個瀏覽器。</p><button class="pri" data-act="flow">匯入流程設定檔</button></div>`; return; }
-  ({chart:viewChart, cases:viewCases, flow:viewFlow, record:viewRecord, team:viewTeam, help:viewHelp})[tab]();
-  if (tab === 'flow' && !editing) $('view').insertAdjacentHTML('afterbegin', caseBar());
+  if ((tab === 'flow' || tab === 'record') && !theCase()) tab = 'cases';
+  const waitingN = isMgr() ? SH.reqs.filter(r => !SH.roles[r.id] && r.id !== SH.uid).length : 0;
+  const tabs = [['cases','📋','案件清單'], ['chart','🧭','流程圖'], ['stats','📊','統計分析'], ['trash','🗑️','最近刪除'], ['opts','⚙️','常用選項'],
+    ...(isMgr() ? [['team','👥','人員設定' + (waitingN ? '（' + waitingN + '）' : '')]] : []), ['help','❔','使用說明']];
+  if (!['flow','record',...tabs.map(t => t[0])].includes(tab)) tab = 'cases';
+  const on = tab === 'flow' || tab === 'record' ? 'cases' : tab;
+  $('tabs').innerHTML = `<div class="sbrand"><span class="bname">Casevoras</span><small>ORDER FLOW TOOLS</small></div><div class="slab">工作台</div>`
+    + tabs.map(([k,i,l]) => `<button data-tab="${k}" class="${k === on ? 'on' : ''}"><span class="ic">${i}</span>${l}</button>`).join('')
+    + `<div class="sfoot">${SH.on ? '共用資料模式' : '本機資料模式'}${F.version ? '<br>流程版本 ' + esc(F.version) : ''}</div>`;
+  $('honest').hidden = !['cases','help'].includes(tab);
+  ({chart:viewChart, cases:viewCases, stats:viewStats, trash:viewTrash, opts:viewOpts, flow:viewFlow, record:viewRecord, team:viewTeam, help:viewHelp})[tab]();
+  if ((tab === 'flow' && !editing) || tab === 'record') $('view').insertAdjacentHTML('afterbegin', caseBar());
   if (SH.on) $('honest').innerHTML = `共用資料存在 claude.ai（Anthropic 的伺服器），分享名單上的人看得到、不送給 AI。你的身分：<b>${role === 'owner' ? '管理者' : ROLE_T[role]}</b>`;
   if (!canWrite()) {
-    $('view').querySelectorAll('input,textarea,select').forEach(e => e.disabled = true);
-    $('view').querySelectorAll('[data-opt],[data-act=finish],[data-act=undo],[data-act=new],[data-act=del],[data-act=edit],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=savecase],.casebar .muted').forEach(e => e.remove());
+    $('view').querySelectorAll('input:not(.flt),textarea,select:not(.flt)').forEach(e => e.disabled = true);
+    $('view').querySelectorAll('[data-opt],[data-act=finish],[data-act=undo],[data-act=new],[data-act=del],[data-act=edit],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=savecase],[data-act=bulkdel],[data-act=implist],[data-act=close-case],[data-act=addopt2],[data-act=rmopt],.casebar .muted').forEach(e => e.remove());
   }
-  if (tab !== 'chart' && !canSet()) $('view').querySelectorAll('[data-act=edit],[data-act=del],[data-act=restore],[data-act=backup],[data-act=flow],[data-act=upload],[data-act=delcase],[data-act=undelete],[data-act=purge]').forEach(e => e.remove());
+  if (tab !== 'chart' && !canSet()) $('view').querySelectorAll('[data-act=edit],[data-act=del],[data-act=restore],[data-act=backup],[data-act=flow],[data-act=upload],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=bulkdel],[data-act=implist],[data-act=addopt2],[data-act=rmopt]').forEach(e => e.remove());
 }
 
-let binOpen = false;
-/* 案件頁面上方的按鈕列 */
-const caseBar = () => `<div class="row noprint casebar"><button class="pri" data-act="savecase">💾 儲存</button><button data-act="new">＋ 新增案件</button><button class="warn" data-act="del">刪除案件</button><span class="muted">打完會自動儲存</span></div>`;
+/* ---------- 案件清單 ---------- */
+const caseBar = () => `<div class="row noprint casebar"><button data-tab="cases">← 案件清單</button><button data-tab="flow" class="${tab === 'flow' ? 'pri' : ''}">流程操作</button><button data-tab="record" class="${tab === 'record' ? 'pri' : ''}">案件資料與紀錄</button><span class="grow"></span><button class="pri" data-act="savecase">💾 儲存</button><button data-act="new">＋ 新增案件</button><button class="warn" data-act="del">刪除案件</button><span class="muted">打完會自動儲存</span></div>`;
+const live = () => store.cases.filter(c => !c.deleted);
+const cname = c => c.info['客戶名稱'] || '（未填客戶名稱）';
+const daysTo = d => Math.round((Date.parse(d) - Date.parse(today())) / 86400000);
+function info(c){
+  const p = progress(c), done = !!c.closed || !p.ready.length, late = !done && !!c.due && daysTo(c.due) < 0;
+  const step = done ? '' : p.ready[0];
+  return {p, done, late, status:done ? '已結案' : late ? '逾期' : '進行中', step:step ? NODE[step].title : '', unit:step ? NODE[step].lane : '',
+    closedOn:done ? c.closed || c.log.at(-1)?.t.slice(0,10) || '' : ''};
+}
+function newNo(day){
+  const head = 'OD-' + day.replace(/-/g,'') + '-';
+  const max = Math.max(0, ...store.cases.filter(c => c.no?.startsWith(head)).map(c => +c.no.slice(head.length) || 0));
+  return head + String(max + 1).padStart(3,'0');
+}
+const newCaseId = () => 'C' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const filt = {q:'', status:'open', year:'', month:'', unit:''};
+let picked = new Set(), page = 0;
+const PAGE = 30;
+function filtered(){
+  const q = filt.q.trim().toLowerCase();
+  return live().map(c => ({c, i:info(c)})).filter(({c,i}) =>
+    (!filt.status || (filt.status === 'open' ? !i.done : i.status === filt.status)) &&
+    (!filt.year || c.created?.slice(0,4) === filt.year) && (!filt.month || c.created?.slice(5,7) === filt.month) &&
+    (!filt.unit || i.unit === filt.unit) &&
+    (!q || [c.no, c.owner, i.step, ...Object.values(c.info), ...(c.extra || []).map(x => x[1])].join(' ').toLowerCase().includes(q)))
+    .sort((a,b) => (b.c.created + b.c.id).localeCompare(a.c.created + a.c.id));
+}
+const count = (arr, key) => Object.entries(arr.reduce((m,x) => { const k = key(x); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a,b) => b[1] - a[1]);
 function viewCases(){
-  const bin = store.cases.filter(c => c.deleted).reverse();
-  const list = store.cases.filter(c => !c.deleted).reverse().map(c => {
-    const p = progress(c), fin = !p.ready.length;
-    return `<div class="caserow"><button class="case ${fin ? 'done' : ''}" data-case="${esc(c.id)}"><b>${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}</b><span class="muted">${esc(c.info['品項'] || '')}　建立 ${esc(c.created)}</span>
-      <span class="grow muted">${fin ? '流程已結束' : '待辦：' + p.ready.slice(0,3).map(i => esc(NODE[i].lane + '－' + NODE[i].title)).join('、') + (p.ready.length > 3 ? ' 等' : '')}</span>
-      <span class="bar"><i style="width:${p.done / p.total * 100}%"></i></span><span class="muted">${p.done}/${p.total}</span></button><button class="warn" data-act="delcase" data-id="${esc(c.id)}">刪除</button></div>`;
-  }).join('');
-  $('view').innerHTML = `<div class="card"><div class="row"><h2 class="grow">客戶案件</h2><button class="pri" data-act="new">＋ 新增案件</button></div>
-    ${list || '<p class="muted">還沒有案件。按「新增案件」開始。</p>'}<p class="muted">案件內容打完會自動儲存。</p></div>
-    ${bin.length ? `<details class="card noprint" id="bin" ${binOpen ? 'open' : ''} ontoggle="binOpen=this.open"><summary>最近刪除（${bin.length}）</summary>${bin.map(c => `<div class="row" style="margin-top:8px"><span class="grow">${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}　<span class="muted">刪除於 ${esc(c.deleted)}</span></span><button data-act="undelete" data-id="${esc(c.id)}">還原</button><button class="warn" data-act="purge" data-id="${esc(c.id)}">永久刪除</button></div>`).join('')}</details>` : ''}
-    <div class="card row noprint"><button data-act="backup">下載備份</button><button data-act="restore">匯入備份</button>${EMBEDDED_FLOW ? '' : '<button data-act="flow">更換流程設定檔</button>'}<span class="muted">備份檔包含全部案件內容，請妥善保管。</span></div>
+  const all = live().map(c => ({c, i:info(c)}));
+  const open = all.filter(x => !x.i.done), late = all.filter(x => x.i.late);
+  const years = [...new Set(all.map(x => x.c.created?.slice(0,4)).filter(Boolean))].sort().reverse();
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
+  const top = count(open, x => x.i.step).slice(0,3);
+  $('view').innerHTML = `<div class="phead"><h1>案件清單</h1><div class="row noprint"><button class="pri" data-act="new">＋ 新增案件</button><button data-act="implist">📥 匯入清單</button><button data-act="explist">📤 匯出 Excel</button><button data-act="backup">下載備份</button><button data-act="restore">匯入備份</button>${EMBEDDED_FLOW ? '' : '<button data-act="flow">匯入流程設定檔</button>'}</div></div>
+    <div class="kpis">${[['open','未結案',open.length,''], ['逾期','逾期',late.length,'bad'], ['month','本月新增',all.filter(x => x.c.created?.slice(0,7) === today().slice(0,7)).length,''], ['已結案','已結案',all.length - open.length,'']]
+      .map(([k,t,n,cls]) => `<button class="kpi ${cls}" data-kpi="${k}"><span>${t} ›</span><b>${n}</b></button>`).join('')}</div>
+    <div class="dgrid"><div class="card">
+      <input class="flt" id="fq" type="search" placeholder="搜尋客戶、品項、編號、負責人…" value="${esc(filt.q)}">
+      <div class="flt-row"><select class="flt" data-flt="status">${opt('','全部狀態',filt.status)}${opt('open','未結案',filt.status)}${opt('進行中','進行中（未逾期）',filt.status)}${opt('逾期','逾期',filt.status)}${opt('已結案','已結案',filt.status)}</select>
+      <select class="flt" data-flt="year">${opt('','全部年份',filt.year)}${years.map(y => opt(y, y + ' 年', filt.year)).join('')}</select>
+      <select class="flt" data-flt="month">${opt('','全部月份',filt.month)}${Array.from({length:12}, (_,i) => opt(String(i+1).padStart(2,'0'), (i+1) + ' 月', filt.month)).join('')}</select>
+      <select class="flt" data-flt="unit">${opt('','全部負責單位',filt.unit)}${F.lanes.map(l => opt(l, l, filt.unit)).join('')}</select></div>
+      <div id="lbody"></div></div>
+    <div>
+      <div class="card"><h3 style="margin-top:0">案件狀態</h3>${['進行中','逾期','已結案'].map(k => `<div class="sline"><span>${k}</span><b>${all.filter(x => x.i.status === k).length}</b></div>`).join('')}</div>
+      <div class="card"><h3 style="margin-top:0">目前最多卡在</h3>${top.map(([k,n]) => `<div class="sline"><span>${esc(k)}</span><b>${n}</b></div>`).join('') || '<p class="muted">沒有進行中的案件。</p>'}</div>
+      <div class="card"><h3 style="margin-top:0">需要注意（逾期最久）</h3>${late.sort((a,b) => a.c.due.localeCompare(b.c.due)).slice(0,5).map(x => `<div class="sline"><button class="link" data-case="${esc(x.c.id)}">${esc(cname(x.c))}</button><span class="late-t">逾期 ${-daysTo(x.c.due)} 天</span></div>`).join('') || '<p class="muted">沒有逾期案件。</p>'}</div>
+    </div></div>
     ${isMgr() && SH.local?.cases?.length ? `<div class="card row noprint"><span class="grow">這台裝置還有 ${SH.local.cases.length} 件以前存在本機的案件。</span><button data-act="upload">放到共用資料</button></div>` : ''}`;
+  drawList();
+}
+/* 只重畫清單本身，搜尋框打字時游標不會跑掉 */
+function drawList(){
+  const rows = filtered(), pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  page = Math.min(page, pages - 1);
+  const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
+  picked = new Set([...picked].filter(id => rows.some(x => x.c.id === id)));
+  $('lbody').innerHTML = `<div class="row noprint"><b>共 ${rows.length} 件</b><label class="selall"><input type="checkbox" class="flt" id="selall" ${shown.length && shown.every(x => picked.has(x.c.id)) ? 'checked' : ''}>全選本頁</label>
+      ${canSet() ? `<button class="warn" data-act="bulkdel" ${picked.size ? '' : 'disabled'}>刪除勾選（${picked.size}）</button>` : ''}<span class="muted">沒勾選＝匯出目前整個清單</span></div>
+    ${shown.map(({c,i}) => `<div class="lcard ${i.done ? 'done' : i.late ? 'late' : ''}"><input type="checkbox" class="flt" data-pick="${esc(c.id)}" ${picked.has(c.id) ? 'checked' : ''} aria-label="勾選"><div class="lbody">
+      <div><span class="tag ${i.done ? 'done' : 'ready'}">${i.status}</span> <span class="tag">${esc(i.unit || '—')}</span></div>
+      <button class="ti" data-case="${esc(c.id)}">${esc(cname(c))}${c.info['品項'] ? '｜' + esc(c.info['品項']) : ''}</button>
+      <div class="meta"><span>編號：${esc(c.no || '—')}</span><span>建立：${esc(c.created)}</span><span>負責：${esc(c.owner || '—')}</span><span>期限：${esc(c.due || '—')}</span><span>${i.done ? '結案：' + esc(i.closedOn) : '目前：' + esc(i.step)}</span><span>完成 ${i.p.done}/${i.p.total}</span></div>
+      <div class="lfoot">${!i.done && c.due ? `<span class="${i.late ? 'late-t' : 'muted'}">${i.late ? '逾期 ' + -daysTo(c.due) + ' 天' : '剩 ' + daysTo(c.due) + ' 天'}</span>` : ''}<button data-case="${esc(c.id)}">打開</button><button data-edit="${esc(c.id)}">編輯資料</button>${canSet() ? `<button class="warn" data-act="delcase" data-id="${esc(c.id)}">刪除</button>` : ''}</div></div></div>`).join('')
+      || `<p class="muted">${live().length ? '沒有符合條件的案件。' : '還沒有案件。按「＋ 新增案件」，或用「📥 匯入清單」把現有的 Excel 清單放進來。'}</p>`}
+    ${pages > 1 ? `<div class="row" style="justify-content:center;margin-top:10px"><button data-page="-1" ${page ? '' : 'disabled'}>上一頁</button><span>${page + 1} / ${pages}</span><button data-page="1" ${page < pages - 1 ? '' : 'disabled'}>下一頁</button></div>` : ''}`;
+}
+function viewTrash(){
+  const bin = store.cases.filter(c => c.deleted).reverse();
+  $('view').innerHTML = `<div class="phead"><h1>最近刪除</h1></div><div class="card">${bin.map(c => `<div class="row sline"><span class="grow"><b>${esc(cname(c))}</b> <span class="muted">${esc(c.no || '')}　刪除於 ${esc(c.deleted)}</span></span>${canSet() ? `<button data-act="undelete" data-id="${esc(c.id)}">還原</button><button class="warn" data-act="purge" data-id="${esc(c.id)}">永久刪除</button>` : ''}</div>`).join('') || '<p class="muted">沒有刪除的案件。</p>'}</div>`;
+}
+
+/* ---------- 統計分析 ---------- */
+let stYear = '';
+function viewStats(){
+  const all = live().map(c => ({c, i:info(c)}));
+  const years = [...new Set([today().slice(0,4), ...all.map(x => x.c.created?.slice(0,4)).filter(Boolean)])].sort().reverse();
+  if (!years.includes(stYear)) stYear = years[0];
+  const made = all.filter(x => x.c.created?.startsWith(stYear)), closed = all.filter(x => x.i.closedOn.startsWith(stYear));
+  const bars = (title, data, empty) => { const max = Math.max(1, ...data.map(d => d[1])); return `<div class="card"><h2>${title}</h2>${data.map(([k,n]) => `<div class="hb"><span>${esc(k)}</span><span><i style="width:${n / max * 100}%"></i></span><b>${n}</b></div>`).join('') || `<p class="muted">${empty || '沒有資料。'}</p>`}</div>`; };
+  const month = (arr, date) => Array.from({length:12}, (_,m) => [(m+1) + ' 月', arr.filter(x => +date(x).slice(5,7) === m + 1).length]);
+  const onTime = closed.filter(x => x.c.due), good = onTime.filter(x => x.i.closedOn <= x.c.due).length;
+  $('view').innerHTML = `<div class="phead"><h1>統計分析</h1><select class="flt" id="styear" style="width:auto">${years.map(y => `<option ${y === stYear ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+    <div class="kpis">${[['新增案件', made.length], ['結案', closed.length], ['目前未結案', all.filter(x => !x.i.done).length], ['如期結案率', onTime.length ? Math.round(good / onTime.length * 100) + '%' : '—']].map(([t,n]) => `<div class="kpi"><span>${t}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="sgrid">${bars('每月新增', month(made, x => x.c.created))}${bars('每月結案', month(closed, x => x.i.closedOn))}
+    ${bars('客戶案件數（前 10）', count(made, x => x.c.info['客戶名稱']).slice(0,10))}${bars('品項（前 10）', count(made, x => x.c.info['品項']).slice(0,10))}
+    ${bars('未結案卡在哪個步驟', count(all.filter(x => !x.i.done), x => x.i.step).slice(0,10))}${bars('負責人未結案件數', count(all.filter(x => !x.i.done), x => x.c.owner || '（未指定）').slice(0,10))}</div>
+    <p class="muted">如期結案率只計算有填期限的案件。</p>`;
+}
+
+/* ---------- 常用選項 ---------- */
+const OPTS = [['客戶名稱','常用客戶'], ['品項','常用品項'], ['負責人','負責人']];
+const optList = k => store.opts?.[k] || [];
+const dlists = () => OPTS.map(([k],n) => `<datalist id="dl${n}">${[...new Set([...optList(k), ...live().map(c => k === '負責人' ? c.owner : c.info[k])])].filter(Boolean).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`).join('');
+const listAttr = k => { const n = OPTS.findIndex(o => o[0] === k); return n < 0 ? '' : ` list="dl${n}"`; };
+function viewOpts(){
+  $('view').innerHTML = `<div class="phead"><h1>常用選項</h1></div><p class="muted">這裡加的項目，填案件時點欄位就能直接選。${SH.on ? '管理者、被授權者可修改。' : ''}</p>
+    <div class="sgrid">${OPTS.map(([k,t]) => `<div class="card"><h2>${t}</h2>${optList(k).map((v,n) => `<div class="row sline"><span class="grow">${esc(v)}</span><button class="link" data-act="rmopt" data-k="${k}" data-i="${n}">移除</button></div>`).join('') || '<p class="muted">還沒有。</p>'}
+      ${canSet() ? `<div class="row" style="margin-top:8px"><input class="grow" style="width:auto" id="new-${k}" placeholder="輸入後按新增"><button data-act="addopt2" data-k="${k}">新增</button></div>` : ''}</div>`).join('')}</div>`;
+}
+function saveOpts(){
+  if (!canSet()) return;
+  if (SH.on) SH.db.doc('cfg/opts').set({s:JSON.stringify(store.opts)}).catch(shError); else save();
+  render();
+}
+
+/* ---------- 清單匯入／匯出 ---------- */
+const COLS = {no:['編號','案件編號','單號'], '客戶名稱':['客戶名稱','客戶','公司名稱','公司'], '品項':['品項','產品','產品名稱','品名'],
+  owner:['負責人','業務','業務員','承辦人'], due:['期限','交期','交貨期限','預計完成日'], created:['建立日期','日期','接單日期','詢問日期'], closed:['結案日期','完成日期'], status:['狀態']};
+const SKIP_COLS = ['目前步驟','負責單位','完成度'];
+function toDate(v){
+  const t = String(v ?? '').trim(); if (!t) return '';
+  if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899,11,30) + Math.floor(+t) * 86400000).toISOString().slice(0,10);
+  const m = t.match(/^(\d{2,4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/); if (!m) return '';
+  const y = +m[1] < 1000 ? +m[1] + 1911 : +m[1];   /* 民國年 */
+  return `${y}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+}
+function parseCSV(t){
+  const rows = [[]]; let cell = '', quoted = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (quoted) { if (ch === '"') { if (t[i+1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += ch; }
+    else if (ch === '"') quoted = true;
+    else if (ch === ',') { rows.at(-1).push(cell); cell = ''; }
+    else if (ch === '\n') { rows.at(-1).push(cell); cell = ''; rows.push([]); }
+    else if (ch !== '\r') cell += ch;
+  }
+  rows.at(-1).push(cell);
+  return rows;
+}
+async function readTable(file){
+  const buf = await file.arrayBuffer();
+  if (!/\.xlsx$/i.test(file.name)) {
+    let t; try { t = new TextDecoder('utf-8', {fatal:true}).decode(buf); } catch (e) { t = new TextDecoder('big5').decode(buf); }
+    return parseCSV(t.replace(/^\ufeff/,''));
+  }
+  const z = await unzip(buf), xml = t => new DOMParser().parseFromString(t || '<x/>', 'application/xml');
+  const all = (n, tag) => [...n.getElementsByTagName(tag)];
+  const strings = all(xml(z['xl/sharedStrings.xml']), 'si').map(si => all(si,'t').filter(t => t.parentNode.nodeName !== 'rPh').map(t => t.textContent).join(''));
+  const sheet = Object.keys(z).filter(k => /worksheets\/sheet\d+\.xml$/.test(k)).sort((a,b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)))[0];
+  return all(xml(z[sheet]), 'row').map(r => {
+    const out = [];
+    all(r,'c').forEach((c,n) => {
+      const ref = c.getAttribute('r'), col = ref ? [...ref.match(/^[A-Z]+/)[0]].reduce((a,ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1 : n;
+      const v = all(c,'v')[0]?.textContent ?? '', type = c.getAttribute('t');
+      out[col] = type === 's' ? strings[+v] || '' : type === 'inlineStr' ? all(c,'t').map(t => t.textContent).join('') : v;
+    });
+    return Array.from(out, v => v ?? '');
+  });
+}
+/* 表頭名稱對到案件欄位；認不得的欄保留在「其他資料」 */
+function rowsToCases(rows){
+  const clean = v => String(v ?? '').trim();
+  const known = h => F.caseFields.includes(h) || Object.values(COLS).some(a => a.includes(h));
+  let at = rows.findIndex(r => r.filter(v => known(clean(v))).length >= 2);
+  if (at < 0) at = rows.findIndex(r => r.filter(v => clean(v)).length && r.some(v => known(clean(v))));
+  if (at < 0) return null;
+  const head = rows[at].map(clean);
+  const keys = head.map(h => F.caseFields.includes(h) ? 'i:' + h : (Object.entries(COLS).find(([,a]) => a.includes(h)) || [])[0] || (SKIP_COLS.includes(h) ? '' : 'x:' + h));
+  return rows.slice(at + 1).filter(r => r.some(v => clean(v))).map(r => {
+    const got = {info:{}, extra:[]};
+    head.forEach((h,n) => {
+      const k = keys[n], v = clean(r[n]); if (!k || !h || !v) return;
+      if (k.startsWith('i:')) got.info[k.slice(2)] = v;
+      else if (k.startsWith('x:')) got.extra.push([h, v]);
+      else if (k === '客戶名稱' || k === '品項') got.info[k] = got.info[k] || v;
+      else if (['due','created','closed'].includes(k)) { const d = toDate(v); if (d) got[k] = d; else got.extra.push([h, v]); }
+      else got[k] = v;
+    });
+    return got;
+  });
+}
+async function importList(file){
+  if (!canSet()) return;
+  let got;
+  try { if (file.size > 5e6) throw new Error('檔案太大'); got = rowsToCases(await readTable(file)); }
+  catch (e) { return say('讀不懂這個檔案。\n' + (e.message || '')); }
+  if (!got?.length) return say('找不到清單。第一列要有欄位名稱，例如：客戶名稱、品項、負責人、期限。\n舊格式 .xls 請先另存成 .xlsx。');
+  if (got.length > 1000) return say('一次最多匯入 1000 件，請分批匯入。');
+  const old = new Map(live().filter(c => c.no).map(c => [c.no, c]));
+  const same = got.filter(g => g.no && old.has(g.no)).length;
+  if (!await ask(`讀到 ${got.length} 筆：新增 ${got.length - same} 件、更新 ${same} 件（編號相同）。要匯入嗎？`)) return;
+  got.forEach(g => {
+    let c = g.no && old.get(g.no);
+    if (!c) { const day = g.created || today(); c = {id:newCaseId(), no:g.no || newNo(day), created:day, info:{}, steps:{}, log:[]}; store.cases.push(c); }
+    Object.assign(c.info, g.info);
+    ['owner','due','created','closed'].forEach(k => { if (g[k]) c[k] = g[k]; });
+    if (g.extra.length) c.extra = [...(c.extra || []).filter(x => !g.extra.some(y => y[0] === x[0])), ...g.extra];
+    if (/結案|完成/.test(g.status || '') && !/未/.test(g.status) && !c.closed) c.closed = g.closed || today();
+  });
+  filt.status = ''; page = 0; tab = 'cases'; save(); render();
+}
+function sheetBlob(rows){
+  const col = n => n < 26 ? String.fromCharCode(65 + n) : col(Math.floor(n / 26) - 1) + col(n % 26);
+  const xe = v => esc(String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
+  const data = rows.map((r,i) => `<row r="${i+1}">${r.map((v,n) => `<c r="${col(n)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`).join('')}</row>`).join('');
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  return zip(Object.entries({
+    '[Content_Types].xml': X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels': X + `<Relationships xmlns="${P}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': X + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets><sheet name="案件清單" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': X + `<Relationships xmlns="${P}"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/worksheets/sheet1.xml': X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="30" width="18" customWidth="1"/></cols><sheetData>${data}</sheetData></worksheet>`
+  }));
+}
+function exportList(){
+  const rows = filtered().filter(x => !picked.size || picked.has(x.c.id));
+  if (!rows.length) return say('目前清單沒有案件可以匯出。');
+  const extra = [...new Set(rows.flatMap(x => (x.c.extra || []).map(e => e[0])))];
+  const head = ['編號','建立日期', ...F.caseFields, ...(F.caseFields.includes('品項') ? [] : ['品項']), '負責人','期限','狀態','目前步驟','負責單位','完成度','結案日期', ...extra];
+  const body = rows.map(({c,i}) => head.map(h => ({'編號':c.no, '建立日期':c.created, '負責人':c.owner, '期限':c.due, '狀態':i.status, '目前步驟':i.step, '負責單位':i.unit, '完成度':i.p.done + '/' + i.p.total, '結案日期':i.closedOn}[h]
+    ?? c.info[h] ?? (c.extra || []).find(e => e[0] === h)?.[1] ?? '')));
+  download('案件清單_' + today() + '.xlsx', sheetBlob([head, ...body]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
 function path(a, b){
@@ -504,7 +746,7 @@ function panel(c, st){
 /* 套用流程設定檔（含原版版面流程圖） */
 function useFlow(d){
   if (validChart(d.chart)) { store.baseChart = BASE_CHART = d.chart; store.chart = null; C = null; }
-  delete d.chart; store.flow = d; store.orig = copy(d); setFlow(d); cur = sel = null; tab = 'chart';
+  delete d.chart; store.flow = d; store.orig = copy(d); setFlow(d); cur = sel = null; tab = C || BASE_CHART ? 'chart' : 'cases';
 }
 async function binCase(id){
   const c = store.cases.find(c => c.id === id); if (!c) return;
@@ -512,8 +754,15 @@ async function binCase(id){
   c.deleted = today(); if (cur === id) cur = null; tab = 'cases'; save(); render();
 }
 function viewRecord(){
-  const c = theCase();
-  $('view').innerHTML = `${caseBar()}<div class="card"><h2>案件資料</h2><div class="fields">${F.caseFields.map((f,i) => `<div><label for="c${i}">${esc(f)}</label><input id="c${i}" data-info="${esc(f)}" value="${esc(c.info[f])}"></div>`).join('')}</div></div>
+  const c = theCase(), i = info(c);
+  const field = (label, attr, value, extra = '') => `<div><label>${esc(label)}<input ${attr} value="${esc(value)}"${extra}></label></div>`;
+  $('view').innerHTML = `<div class="card"><h2>案件資料　<span class="tag ${i.done ? 'done' : 'ready'}">${i.status}</span></h2><div class="fields">
+      ${field('編號', 'data-c="no"', c.no)}${field('建立日期', 'type="date" data-c="created"', c.created)}
+      ${F.caseFields.map(f => field(f, `data-info="${esc(f)}"`, c.info[f], listAttr(f))).join('')}
+      ${F.caseFields.includes('品項') ? '' : field('品項', 'data-info="品項"', c.info['品項'], listAttr('品項'))}
+      ${field('負責人', 'data-c="owner"', c.owner, listAttr('負責人'))}${field('期限', 'type="date" data-c="due"', c.due)}</div>${dlists()}
+      ${(c.extra || []).length ? `<h3>其他資料（匯入的欄位）</h3>${c.extra.map(([k,v]) => `<div class="sline"><span class="muted">${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}` : ''}
+      <div class="row noprint" style="margin-top:10px"><button data-act="close-case">${c.closed ? '↺ 取消結案' : '✓ 直接結案'}</button></div></div>
     <div class="card" id="rec">${recordHTML(c)}</div>
     <div class="row noprint"><button class="pri" data-act="export">下載這個案件的紀錄</button>${IN_CLAUDE ? '' : '<button data-act="print">列印</button>'}</div>`;
 }
@@ -526,22 +775,61 @@ function recordHTML(c){
 }
 
 function viewHelp(){
-  $('view').innerHTML = `<div class="card"><h2>使用說明</h2>
-  <h3>流程圖（原版版面）</h3><ul><li>新增：先按「＋步驟」等按鈕，再點圖上要放的位置。位置不夠按「↕ 插入空白」再點一下。虛線直欄是各部門的範圍；表頭固定不能拖。</li><li>連點兩下框改字（或選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。</li><li>拖曳移動；拖右下角方塊改大小；選一個框後從藍點拖到另一框拉新箭頭。</li><li>點箭頭線可刪除、反向。拖空白處框選多個一起移。快捷鍵：Delete、Ctrl+C／V、Ctrl+Z／Y。</li>
-  <li>匯出：PDF、Word（圖片）、圖片、Excel（框和線是可編輯的圖案）、圖檔。匯入：PDF、Excel（.xlsx）或圖檔。掃描或拍照的 PDF 讀不到；匯入後請對照原稿檢查線有沒有接錯。</li><li>字體大小：點框後在「字體」欄打數字，按 Enter。</li><li>底色：點框或表頭格子後選顏色。表頭要新增、刪除、調寬，先按「✎ 編輯表頭」。虛線分欄依表頭自動畫出。</li>
-  <li>「流程圖」和「流程操作」是分開的兩份：在流程圖改字，不會改到案件步驟。</li></ul>
-  <h3>案件</h3><ul><li>「＋ 新增案件」開一件新的；內容打完會自動儲存，也可以按「💾 儲存」。</li><li>「刪除」的案件會放到案件列表下方的「最近刪除」，可以還原或永久刪除。</li></ul>
-  <h3>開始</h3><ul><li>「案件列表」按「新增案件」，一個客戶需求開一件。</li><li>「案件紀錄」可填客戶名稱、聯絡人、電話、品項。</li></ul>
-  <h3>操作流程</h3><ul><li>泳道圖的顏色：<b style="color:var(--warn)">橘色</b>＝現在可以做，<b style="color:var(--ok)">綠色</b>＝已完成，白色＝還沒輪到，淡色＝這個案件不走。</li>
-  <li>點任一步驟，在右邊（手機在下方）打字填寫。打字就自動儲存。</li><li>填好按「完成這一步」；虛線框（◇）是判斷，按其中一個結果就完成。</li>
-  <li>選有「↺」的結果會退回前面重做，退回前的內容記在操作紀錄。</li><li>按錯了：點那一步按「取消完成」。</li><li>不想看大圖可切「步驟清單」。</li></ul>
-  <h3>改流程圖</h3><ul><li>「流程操作」按「✎ 編輯流程」。</li><li>新增：按「＋ 新增步驟」（加在目前選的步驟下方）。刪除：點步驟按「刪除這個步驟」。</li>
-  <li>移動：用滑鼠或手指拖曳方塊，或按 ← ↑ ↓ →。拖到別的方塊上會兩個對調。</li>
-  <li>箭頭：點步驟，在「箭頭」區加入、刪除或「⇄ 反向」；也可按「用點的接箭頭」再點目的步驟。指回前面的步驟會變成「↺ 退回」。</li>
-  <li>所有案件共用同一張流程圖。${IN_CLAUDE ? '只有管理者、被授權者能改，改了大家一起變。' : '修改只存在這個瀏覽器，要帶到別台裝置請「下載流程設定檔」。'}改壞了按「還原原始流程」。</li></ul>
-  ${IN_CLAUDE ? `<h3>人員與身分</h3><ul><li>管理者先在右上角「分享」邀請同事，對方打開一次後，到「👥 人員設定」選身分。</li><li>被授權者：填案件、改流程圖、設定人員、刪除案件、備份。可編輯：新增案件和填寫。只能檢視：只能看。</li></ul>
-  <h3>保存與備份</h3><ul><li>案件與流程圖是共用的，大家看到同一份，改了會自動同步。兩人同時改同一格，以後存的為準。</li><li>管理者、被授權者請定期「下載備份」，誤刪時用「匯入備份」還原。</li></ul>`
-  : `<h3>保存與備份</h3><ul><li>資料只在這台裝置的這個瀏覽器。換電腦或清除瀏覽器資料前，先「下載備份」，到新裝置「匯入備份」。</li><li>多人不會自動同步；要交接時把備份檔交給對方。匯入備份時，同一案件以備份檔為準。</li></ul>`}</div>`;
+  const sec = (t, items, open) => `<details ${open ? 'open' : ''}><summary>${t}</summary><ul>${items.filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+  $('view').innerHTML = `<div class="phead"><h1>使用說明</h1></div><div class="card guide">
+  ${sec('一、第一次使用（照這個順序）', [
+    '「常用選項」先加常用的客戶、品項、負責人（可以略過）。',
+    '有現成清單：「案件清單」按「📥 匯入清單」。沒有：按「＋ 新增案件」。',
+    '「流程圖」匯入你的 PDF 或 Excel 流程圖。',
+    IN_CLAUDE ? '要給同事用：右上角「分享」邀請，對方打開一次後到「人員設定」選身分。' : '這個網址版資料只在本機，記得定期「下載備份」。'], true)}
+  ${sec('二、案件清單', [
+    '上面四個數字：未結案、逾期、本月新增、已結案，點一下就篩出那一類。',
+    '可搜尋客戶、品項、編號、負責人；可用狀態、年份、月份、負責單位篩選。一開始只顯示未結案。',
+    '每件案件：「打開」走流程、「編輯資料」改內容、「刪除」移到最近刪除。',
+    '勾選後可一次刪除；「📤 匯出 Excel」匯出勾選的案件，沒勾選就匯出目前整個清單。',
+    '右邊欄：各狀態件數、最多卡在哪一步、逾期最久的案件。',
+    '有填「期限」才會顯示剩幾天或逾期幾天。'])}
+  ${sec('三、匯入現有的 Excel 清單', [
+    '支援 .xlsx 和 .csv（舊的 .xls 請先另存成 .xlsx）。只讀第一個工作表。',
+    '要有一列欄位名稱，例如：<b>編號、建立日期、客戶名稱、品項、負責人、期限、狀態、結案日期</b>。',
+    '其他欄位不會丟掉，會放在該案件的「其他資料」。',
+    '日期可寫 2026/12/31、2026-12-31 或民國 115/12/31。',
+    '「狀態」寫「結案」或「完成」的會直接列為已結案。',
+    '編號相同的會更新原案件，不會重複新增。匯出的 Excel 改完可以再匯回來。'])}
+  ${sec('四、打開案件、走流程', [
+    '顏色：<b style="color:var(--warn)">橘色</b>＝現在可以做，<b style="color:var(--ok)">綠色</b>＝已完成，白色＝還沒輪到，淡色＝這個案件不走。',
+    '點步驟，在右邊（手機在下方）打字填寫，填好按「完成這一步」。虛線框是判斷，按其中一個結果就完成。',
+    '選有「↺」的結果會退回前面重做，退回前的內容記在操作紀錄。按錯了點那一步按「取消完成」。',
+    '「案件資料與紀錄」可改客戶、負責人、期限，看處理紀錄，下載或列印。',
+    '不需要走完流程的舊案件，可按「✓ 直接結案」。',
+    '打字會自動儲存，也可以按「💾 儲存」。'])}
+  ${sec('五、流程圖（原版版面）', [
+    '匯入：PDF（要從 Excel、Word 等匯出的，掃描或拍照讀不到）、Excel（框要是「圖案」）、本工具圖檔。匯入後請對照原稿檢查線有沒有接錯。',
+    '新增：先按「＋步驟」等按鈕，再點圖上要放的位置。位置不夠按「↕ 插入空白」。',
+    '連點兩下框改字（手機：選取後按「✎ 改字」）。拖曳框可移動；選一個框後從藍點拖到另一框就是新箭頭。',
+    '字體大小：點框後在「字體」欄打數字。底色在「編輯工具」裡選。按錯用「復原」或 Ctrl+Z。',
+    '匯出：PDF、Word、圖片、Excel、圖檔。「⛶ 放大畫面」可看大圖。',
+    '「流程圖」和「案件的流程操作」是分開的兩份：在流程圖改字，不會改到案件步驟。'])}
+  ${sec('六、改案件的流程步驟', [
+    '打開任一案件，「流程操作」按「✎ 編輯流程」，可新增、刪除、移動步驟和接箭頭。',
+    '所有案件共用同一套步驟。改壞了按「還原原始流程」。',
+    EMBEDDED_FLOW ? '' : '有流程設定檔時，「案件清單」按「匯入流程設定檔」套用；沒有的話用內建的簡單流程（接洽→打樣→報價→下單→生產→出貨）。'])}
+  ${sec('七、統計分析、最近刪除、常用選項', [
+    '統計分析：選年份看每月新增和結案、客戶、品項、卡在哪一步、各負責人未結案件數、如期結案率。',
+    '最近刪除：刪掉的案件在這裡，可以還原或永久刪除。永久刪除救不回來。',
+    '常用選項：加了之後，填案件時點欄位就能選。'])}
+  ${IN_CLAUDE ? sec('八、人員身分', [
+    '<b>管理者</b>（工具擁有者）：全部功能。',
+    '<b>被授權者</b>：填案件、匯入匯出、改流程、設定人員、刪除、備份。',
+    '<b>可編輯</b>：新增案件、填寫、完成步驟。',
+    '<b>只能檢視</b>：只能看。',
+    '身分限制是畫面上不給按。分享時給「編輯者」權限的人在 claude.ai 上仍能改資料和工具，請只分享給信任的人。']) : ''}
+  ${sec((IN_CLAUDE ? '九' : '八') + '、保存與備份', IN_CLAUDE ? [
+    '案件與流程是共用的，大家看到同一份，改了會自動同步。兩人同時改同一格，以後存的為準。',
+    '定期「下載備份」，誤刪時用「匯入備份」還原。'] : [
+    '資料只在這台裝置的這個瀏覽器，不會自動同步。',
+    '換電腦或清除瀏覽器資料前先「下載備份」，到新裝置「匯入備份」。同一案件以備份檔為準。'])}
+  </div>`;
 }
 
 /* ---------- 編輯流程 ---------- */
@@ -1677,7 +1965,7 @@ async function importChart(file){
       }
     } else {
       const d = JSON.parse(await file.text());
-      if (d.app === 'casevora-flow' && !F && validFlow(d)) { useFlow(d); save(); return render(); }
+      if (d.app === 'casevora-flow' && !store.flow && !EMBEDDED_FLOW && validFlow(d)) { useFlow(d); save(); return render(); }
       c = d.app === 'casevora-flow' ? d.chart : d;
     }
   } catch (e) { drawChart(); return say('讀不懂這個檔案。\n' + (e.message || '')); }
@@ -1720,6 +2008,7 @@ $('file').onchange = async e => {
     if (!await ask('備份檔有 ' + d.cases.length + ' 件案件，其中 ' + same + ' 件與現有案件相同，會以備份檔覆蓋。要匯入嗎？')) return;
     if (validFlow(d.flow) && await ask('備份檔裡也有流程圖。要一併換成備份檔的流程嗎？')) { store.flow = d.flow; setFlow(d.flow); if (SH.on) saveSharedFlow(d.flow); }
     if (validChart(d.chart) && await ask('備份檔裡也有流程圖（原版版面）。要一併換成備份檔的版本嗎？')) { C = d.chart; saveChart(); }
+    if (d.opts && typeof d.opts === 'object') { OPTS.forEach(([k]) => { if (Array.isArray(d.opts[k])) (store.opts || (store.opts = {}))[k] = [...new Set([...optList(k), ...d.opts[k].map(String)])]; }); if (SH.on) SH.db.doc('cfg/opts').set({s:JSON.stringify(store.opts)}).catch(shError); }
     d.cases.forEach(n => { const i = store.cases.findIndex(c => c.id === n.id); if (i < 0) store.cases.push(n); else store.cases[i] = n; });
   }
   save(); render();
@@ -1745,6 +2034,17 @@ document.addEventListener('click', async e => {
   if (['edit','editdone','addnode','mv','link','delarrow','rev','addopt','delopt','delnode','exportflow','resetflow'].includes(d.act)) return editAct(d);
   if (d.tab) { tab = d.tab; panelOpen = false; render(); }
   else if (d.case) { cur = d.case; sel = null; tab = 'flow'; panelOpen = false; render(); }
+  else if (d.edit) { cur = d.edit; sel = null; tab = 'record'; render(); }
+  else if (d.page) { page += +d.page; drawList(); }
+  else if (d.kpi) { Object.assign(filt, {q:'', status:'open', year:'', month:'', unit:''}); if (d.kpi === 'month') { filt.status = ''; filt.year = today().slice(0,4); filt.month = today().slice(5,7); } else filt.status = d.kpi; page = 0; render(); }
+  else if (d.act === 'implist') { $('listfile').value = ''; $('listfile').click(); }
+  else if (d.act === 'explist') exportList();
+  else if (d.act === 'bulkdel') {
+    if (canSet() && picked.size && await ask('刪除勾選的 ' + picked.size + ' 件案件？可以在「最近刪除」還原。')) { store.cases.forEach(c => { if (picked.has(c.id)) c.deleted = today(); }); picked.clear(); save(); render(); }
+  }
+  else if (d.act === 'close-case') { const c = theCase(); if (c && canWrite()) { c.closed = c.closed ? '' : today(); log(c, c.closed ? '直接結案' : '取消結案'); save(); render(); } }
+  else if (d.act === 'addopt2') { const v = $('new-' + d.k).value.trim(); if (v && !optList(d.k).includes(v)) { (store.opts || (store.opts = {}))[d.k] = [...optList(d.k), v]; saveOpts(); } }
+  else if (d.act === 'rmopt') { if (canSet()) { store.opts[d.k].splice(+d.i, 1); saveOpts(); } }
   else if (d.node) { sel = d.node; panelOpen = true; render(); }
   else if (d.opt !== undefined) finish(sel, +d.opt);
   else if (d.act === 'finish') finish(sel, null);
@@ -1752,7 +2052,7 @@ document.addEventListener('click', async e => {
   else if (d.act === 'close') { panelOpen = false; render(); }
   else if (d.act === 'chart' || d.act === 'list') { mode = d.act; document.querySelector('.chart, .listwrap')?.remove(); render(); }
   else if (d.act === 'new') {
-    const c = {id:'C' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), created:today(), info:{}, steps:{}, log:[]};
+    const c = {id:newCaseId(), no:newNo(today()), created:today(), info:{}, steps:{}, log:[]};
     store.cases.push(c); cur = c.id; sel = null; tab = 'record'; save(); render();
   }
   else if (d.act === 'del') {
@@ -1767,7 +2067,7 @@ document.addEventListener('click', async e => {
     save(); const b = e.target.closest('button');
     if (!saveFailed) { b.textContent = '✓ 已儲存'; setTimeout(() => b.textContent = '💾 儲存', 1500); }
   }
-  else if (d.act === 'backup') download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases, flow:F, chart:C || store.chart || undefined}), 'application/json');
+  else if (d.act === 'backup') download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases, flow:F, chart:C || store.chart || undefined, opts:store.opts}), 'application/json');
   else if (d.act === 'restore') pick('backup');
   else if (d.act === 'flow') pick('flow');
   else if (d.act === 'print') print();
@@ -1776,9 +2076,19 @@ document.addEventListener('click', async e => {
     download('接單紀錄_' + name + '_' + today() + '.html', `<!DOCTYPE html><meta charset="utf-8"><title>${esc(name)}</title><body style="font-family:sans-serif;max-width:800px;margin:20px auto;line-height:1.6"><p>${F.caseFields.map(f => esc(f) + '：' + esc(c.info[f])).join('　')}</p>${recordHTML(c)}</body>`, 'text/html');
   }
 });
+$('listfile').onchange = e => { const f = e.target.files[0]; if (f) importList(f); };
+document.addEventListener('input', e => { if (e.target.id === 'fq') { filt.q = e.target.value; page = 0; drawList(); } });
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.flt) { filt[t.dataset.flt] = t.value; page = 0; drawList(); }
+  else if (t.id === 'styear') { stYear = t.value; render(); }
+  else if (t.dataset.pick) { t.checked ? picked.add(t.dataset.pick) : picked.delete(t.dataset.pick); drawList(); }
+  else if (t.id === 'selall') { filtered().slice(page * PAGE, page * PAGE + PAGE).forEach(x => t.checked ? picked.add(x.c.id) : picked.delete(x.c.id)); drawList(); }
+});
 document.addEventListener('input', e => {
   const t = e.target, c = theCase(); if (!c || !canWrite()) return;
   if (t.dataset.info) c.info[t.dataset.info] = t.value;
+  else if (t.dataset.c) c[t.dataset.c] = t.value;
   else if (t.dataset.f) { const s = stepOf(c,sel); (s.f || (s.f = {}))[t.dataset.f] = t.value; }
   else if (t.dataset.k) stepOf(c,sel)[t.dataset.k] = t.value;
   else return;
@@ -1786,10 +2096,17 @@ document.addEventListener('input', e => {
   if (t.dataset.info) $('rec').innerHTML = recordHTML(c);
 });
 
+/* 沒有匯入設定檔時用的通用流程，案件清單馬上能用 */
+const DEFAULT_FLOW = {app:'casevora-flow', v:1, title:'接單流程', version:'', lanes:['業務','研發','生產'],
+  caseFields:['客戶名稱','聯絡人','電話','品項'],
+  nodes:[{id:'g1',lane:'業務',role:'業務',title:'接洽客戶需求',next:['g2']},{id:'g2',lane:'研發',role:'研發',title:'打樣',next:['g3']},
+    {id:'g3',lane:'業務',role:'業務',title:'報價與確認',next:['g4']},{id:'g4',lane:'業務',role:'業務',title:'下單',next:['g5']},
+    {id:'g5',lane:'生產',role:'生產',title:'生產',next:['g6']},{id:'g6',lane:'業務',role:'業務',title:'出貨結案',next:[]}]};
+
 if (EMBEDDED_FLOW) { BASE_CHART = validChart(EMBEDDED_FLOW.chart) ? EMBEDDED_FLOW.chart : null; delete EMBEDDED_FLOW.chart; }
 else BASE_CHART = validChart(store.baseChart) ? store.baseChart : null;
-const flow = validFlow(store.flow) ? store.flow : EMBEDDED_FLOW;
-if (flow) setFlow(flow);
+const flow = validFlow(store.flow) ? store.flow : EMBEDDED_FLOW || copy(DEFAULT_FLOW);
+setFlow(flow);
 render();
 if (IN_CLAUDE) shStart();
 </script>
