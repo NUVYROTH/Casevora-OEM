@@ -57,8 +57,10 @@ h3{font-size:14px;margin:14px 0 4px;border-left:3px solid var(--gold);padding-le
 .node.linksrc{outline:3px dashed var(--warn)}
 .arrow{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-top:4px;font-size:13px}
 .arrow span{flex:1}.arrow button,.mini button{padding:2px 9px;font-size:13px}
+.caserow{display:flex;gap:8px;align-items:center}.caserow .case{flex:1;min-width:0}
+button.warn{color:var(--bad);border-color:var(--bad)}.casebar{margin-bottom:10px}#bin summary{cursor:pointer;font-weight:700}
 .opt{border:1px dashed var(--gold);border-radius:10px;padding:8px;margin-top:8px}
-.ctools .sw{width:28px;height:28px;padding:0;border-radius:6px;margin-right:3px}.ctools .sw2 input{width:40px;height:28px;padding:0;vertical-align:middle;border:0;background:none}
+.ctools .sw{width:28px;height:28px;padding:0;border-radius:6px;margin-right:3px}.ctools #cfs{width:72px;border:1px solid var(--line,#ccc);background:#fff;font-size:14px;margin-right:6px}.ctools .sw2 input{width:40px;height:28px;padding:0;vertical-align:middle;border:0;background:none}
 .ctools summary{cursor:pointer;margin-bottom:6px;font-weight:700}.ctools .row{margin-bottom:6px}.ctools button{padding:3px 10px;font-size:13.5px}
 #cbox{background:#fff;height:calc(100vh - 230px);max-height:none;min-height:360px}
 #csheet{position:relative;width:max-content}
@@ -321,7 +323,7 @@ function setFlow(f){
 
 /* ---------- 案件狀態 ---------- */
 let editing = false, linking = null, dragged = false, tab = 'chart', cur = null, sel = null, mode = innerWidth <= 900 ? 'list' : 'chart', panelOpen = false;
-const theCase = () => store.cases.find(c => c.id === cur);
+const theCase = () => store.cases.find(c => c.id === cur && !c.deleted);
 const stepOf = (c,id) => c.steps[id] || (c.steps[id] = {f:{}});
 function states(c){
   const st = {}, edge = {};
@@ -396,23 +398,29 @@ function render(){
   $('honest').hidden = tab === 'flow' || tab === 'chart';
   if (!F) { $('view').innerHTML = `<div class="card"><h2>先匯入流程設定檔</h2><p>這個網站只放操作工具，不含任何公司的流程內容。請匯入你保管的流程設定檔（.json），匯入後存在這個瀏覽器。</p><button class="pri" data-act="flow">匯入流程設定檔</button></div>`; return; }
   ({chart:viewChart, cases:viewCases, flow:viewFlow, record:viewRecord, team:viewTeam, help:viewHelp})[tab]();
+  if (tab === 'flow' && !editing) $('view').insertAdjacentHTML('afterbegin', caseBar());
   if (SH.on) $('honest').innerHTML = `共用資料存在 claude.ai（Anthropic 的伺服器），分享名單上的人看得到、不送給 AI。你的身分：<b>${role === 'owner' ? '管理者' : ROLE_T[role]}</b>`;
   if (!canWrite()) {
     $('view').querySelectorAll('input,textarea,select').forEach(e => e.disabled = true);
-    $('view').querySelectorAll('[data-opt],[data-act=finish],[data-act=undo],[data-act=new],[data-act=del],[data-act=edit]').forEach(e => e.remove());
+    $('view').querySelectorAll('[data-opt],[data-act=finish],[data-act=undo],[data-act=new],[data-act=del],[data-act=edit],[data-act=delcase],[data-act=undelete],[data-act=purge],[data-act=savecase],.casebar .muted').forEach(e => e.remove());
   }
-  if (tab !== 'chart' && !canSet()) $('view').querySelectorAll('[data-act=edit],[data-act=del],[data-act=restore],[data-act=backup],[data-act=flow],[data-act=upload]').forEach(e => e.remove());
+  if (tab !== 'chart' && !canSet()) $('view').querySelectorAll('[data-act=edit],[data-act=del],[data-act=restore],[data-act=backup],[data-act=flow],[data-act=upload],[data-act=delcase],[data-act=undelete],[data-act=purge]').forEach(e => e.remove());
 }
 
+let binOpen = false;
+/* 案件頁面上方的按鈕列 */
+const caseBar = () => `<div class="row noprint casebar"><button class="pri" data-act="savecase">💾 儲存</button><button data-act="new">＋ 新增案件</button><button class="warn" data-act="del">刪除案件</button><span class="muted">打完會自動儲存</span></div>`;
 function viewCases(){
-  const list = store.cases.slice().reverse().map(c => {
+  const bin = store.cases.filter(c => c.deleted).reverse();
+  const list = store.cases.filter(c => !c.deleted).reverse().map(c => {
     const p = progress(c), fin = !p.ready.length;
-    return `<button class="case ${fin ? 'done' : ''}" data-case="${esc(c.id)}"><b>${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}</b><span class="muted">${esc(c.info['品項'] || '')}　建立 ${esc(c.created)}</span>
+    return `<div class="caserow"><button class="case ${fin ? 'done' : ''}" data-case="${esc(c.id)}"><b>${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}</b><span class="muted">${esc(c.info['品項'] || '')}　建立 ${esc(c.created)}</span>
       <span class="grow muted">${fin ? '流程已結束' : '待辦：' + p.ready.slice(0,3).map(i => esc(NODE[i].lane + '－' + NODE[i].title)).join('、') + (p.ready.length > 3 ? ' 等' : '')}</span>
-      <span class="bar"><i style="width:${p.done / p.total * 100}%"></i></span><span class="muted">${p.done}/${p.total}</span></button>`;
+      <span class="bar"><i style="width:${p.done / p.total * 100}%"></i></span><span class="muted">${p.done}/${p.total}</span></button><button class="warn" data-act="delcase" data-id="${esc(c.id)}">刪除</button></div>`;
   }).join('');
   $('view').innerHTML = `<div class="card"><div class="row"><h2 class="grow">客戶案件</h2><button class="pri" data-act="new">＋ 新增案件</button></div>
-    ${list || '<p class="muted">還沒有案件。按「新增案件」開始。</p>'}</div>
+    ${list || '<p class="muted">還沒有案件。按「新增案件」開始。</p>'}<p class="muted">案件內容打完會自動儲存。</p></div>
+    ${bin.length ? `<details class="card noprint" id="bin" ${binOpen ? 'open' : ''} ontoggle="binOpen=this.open"><summary>最近刪除（${bin.length}）</summary>${bin.map(c => `<div class="row" style="margin-top:8px"><span class="grow">${esc(c.info['客戶名稱'] || '（未填客戶名稱）')}　<span class="muted">刪除於 ${esc(c.deleted)}</span></span><button data-act="undelete" data-id="${esc(c.id)}">還原</button><button class="warn" data-act="purge" data-id="${esc(c.id)}">永久刪除</button></div>`).join('')}</details>` : ''}
     <div class="card row noprint"><button data-act="backup">下載備份</button><button data-act="restore">匯入備份</button>${EMBEDDED_FLOW ? '' : '<button data-act="flow">更換流程設定檔</button>'}<span class="muted">備份檔包含全部案件內容，請妥善保管。</span></div>
     ${isMgr() && SH.local?.cases?.length ? `<div class="card row noprint"><span class="grow">這台裝置還有 ${SH.local.cases.length} 件以前存在本機的案件。</span><button data-act="upload">放到共用資料</button></div>` : ''}`;
 }
@@ -494,11 +502,16 @@ function panel(c, st){
     ${action}`;
 }
 
+async function binCase(id){
+  const c = store.cases.find(c => c.id === id); if (!c) return;
+  if (!await ask('刪除這個案件？可以在「最近刪除」還原。')) return;
+  c.deleted = today(); if (cur === id) cur = null; tab = 'cases'; save(); render();
+}
 function viewRecord(){
   const c = theCase();
-  $('view').innerHTML = `<div class="card"><h2>案件資料</h2><div class="fields">${F.caseFields.map((f,i) => `<div><label for="c${i}">${esc(f)}</label><input id="c${i}" data-info="${esc(f)}" value="${esc(c.info[f])}"></div>`).join('')}</div></div>
+  $('view').innerHTML = `${caseBar()}<div class="card"><h2>案件資料</h2><div class="fields">${F.caseFields.map((f,i) => `<div><label for="c${i}">${esc(f)}</label><input id="c${i}" data-info="${esc(f)}" value="${esc(c.info[f])}"></div>`).join('')}</div></div>
     <div class="card" id="rec">${recordHTML(c)}</div>
-    <div class="row noprint"><button class="pri" data-act="export">下載這個案件的紀錄</button>${IN_CLAUDE ? '' : '<button data-act="print">列印</button>'}<span class="grow"></span><button data-act="del" style="color:var(--bad);border-color:var(--bad)">刪除案件</button></div>`;
+    <div class="row noprint"><button class="pri" data-act="export">下載這個案件的紀錄</button>${IN_CLAUDE ? '' : '<button data-act="print">列印</button>'}</div>`;
 }
 function recordHTML(c){
   const rows = ORDER.map(id => [NODE[id], c.steps[id]]).filter(([,s]) => s && (s.done || s.note || Object.values(s.f || {}).some(Boolean)));
@@ -511,8 +524,9 @@ function recordHTML(c){
 function viewHelp(){
   $('view').innerHTML = `<div class="card"><h2>使用說明</h2>
   <h3>流程圖（原版版面）</h3><ul><li>新增：先按「＋步驟」等按鈕，再點圖上要放的位置。位置不夠按「↕ 插入空白」再點一下。虛線直欄是各部門的範圍；表頭固定不能拖。</li><li>連點兩下框改字（或選取後按「✎ 改字」），Enter 完成、Shift+Enter 換行。</li><li>拖曳移動；拖右下角方塊改大小；選一個框後從藍點拖到另一框拉新箭頭。</li><li>點箭頭線可刪除、反向。拖空白處框選多個一起移。快捷鍵：Delete、Ctrl+C／V、Ctrl+Z／Y。</li>
-  <li>匯出：PDF、Word（圖片）、圖片、Excel（框和線是可編輯的圖案）、圖檔。匯入：PDF、Excel（.xlsx）或圖檔。掃描或拍照的 PDF 讀不到；匯入後請對照原稿檢查線有沒有接錯。</li><li>底色：點框或表頭格子後選顏色。表頭要新增、刪除、調寬，先按「✎ 編輯表頭」。虛線分欄依表頭自動畫出。</li>
+  <li>匯出：PDF、Word（圖片）、圖片、Excel（框和線是可編輯的圖案）、圖檔。匯入：PDF、Excel（.xlsx）或圖檔。掃描或拍照的 PDF 讀不到；匯入後請對照原稿檢查線有沒有接錯。</li><li>字體大小：點框後在「字體」欄打數字，按 Enter。</li><li>底色：點框或表頭格子後選顏色。表頭要新增、刪除、調寬，先按「✎ 編輯表頭」。虛線分欄依表頭自動畫出。</li>
   <li>「流程圖」和「流程操作」是分開的兩份：在流程圖改字，不會改到案件步驟。</li></ul>
+  <h3>案件</h3><ul><li>「＋ 新增案件」開一件新的；內容打完會自動儲存，也可以按「💾 儲存」。</li><li>「刪除」的案件會放到案件列表下方的「最近刪除」，可以還原或永久刪除。</li></ul>
   <h3>開始</h3><ul><li>「案件列表」按「新增案件」，一個客戶需求開一件。</li><li>「案件紀錄」可填客戶名稱、聯絡人、電話、品項。</li></ul>
   <h3>操作流程</h3><ul><li>泳道圖的顏色：<b style="color:var(--warn)">橘色</b>＝現在可以做，<b style="color:var(--ok)">綠色</b>＝已完成，白色＝還沒輪到，淡色＝這個案件不走。</li>
   <li>點任一步驟，在右邊（手機在下方）打字填寫。打字就自動儲存。</li><li>填好按「完成這一步」；虛線框（◇）是判斷，按其中一個結果就完成。</li>
@@ -730,8 +744,8 @@ function nodeText(n){
   const left = n.al === 'l', width = n.t === 'text' || n.t === 'head' ? 1e4 : n.w * (n.t === 'dia' ? .7 : .96);
   let fs = n.fs || 8, L = wrap(n.text, width, fs);
   const own = n.text.split('\n').length, min = fs * .82;
-  while (n.t !== 'text' && n.t !== 'head' && L.length > own && fs > min) { fs -= .25; L = wrap(n.text, width, fs); }   /* 原稿一行就盡量排成一行 */
-  while (n.t !== 'text' && n.t !== 'head' && L.length * fs * 1.18 > n.h && fs > 4) { fs -= .25; L = wrap(n.text, width, fs); }
+  while (!n.fixed && n.t !== 'text' && n.t !== 'head' && L.length > own && fs > min) { fs -= .25; L = wrap(n.text, width, fs); }   /* 原稿一行就盡量排成一行 */
+  while (!n.fixed && n.t !== 'text' && n.t !== 'head' && L.length * fs * 1.18 > n.h && fs > 4) { fs -= .25; L = wrap(n.text, width, fs); }
   const x = left ? n.x + 3 : n.x + (n.t === 'multi' ? n.w/2 - Math.min(n.w,n.h)*.08 : n.w/2), y = n.y + (n.t === 'multi' ? n.h*.52 : n.t === 'doc' ? n.h*.46 : n.t === 'cyl' ? n.h*.6 : n.h/2) - (L.length-1) * fs * .59 + fs * .36;
   return `<text font-size="${fs}" text-anchor="${left ? 'start' : 'middle'}" fill="${n.t === 'head' && dark(n.fill) ? '#fff' : '#111'}" stroke="none">${L.map((l,i) => `<tspan x="${x}" y="${y + i*fs*1.18}">${esc(l)}</tspan>`).join('')}</text>`;
 }
@@ -913,6 +927,8 @@ function drawChart(){
     head.innerHTML = hh ? `<svg width="${W*cz}" height="${hh*cz}" viewBox="0 0 ${W} ${hh}">${hs.map(nodeSVG).join('')}</svg>` : '';
     stickHead();
   }
+  const fsBox = $('cfs');
+  if (fsBox && document.activeElement !== fsBox) { const v = new Set(C.nodes.filter(n => csel.has(n.id)).map(n => Math.round((n.fs || 8)*10)/10)); fsBox.value = v.size === 1 ? [...v][0] : ''; }
   const info = $('cinfo');
   if (info) info.textContent = esel ? '已選取箭頭：可刪除、反向、切換箭頭' : csel.size ? `已選取 ${csel.size} 個` : '';
   const z = $('czoom'); if (z) z.textContent = Math.round(cz*100) + '%';
@@ -926,7 +942,7 @@ function viewChart(){
   const b = (a, t, cls='') => `<button data-c="${a}" class="${cls}">${t}</button>`;
   $('view').innerHTML = `<div class="ctools noprint">
     ${ed && C ? `<details ${toolsOpen ? 'open' : ''} ontoggle="toolsOpen=this.open"><summary>編輯工具</summary><div class="row">${Object.entries(SHAPES).map(([k,t]) => b('add:'+k, '＋' + t)).join('')}</div>
-    <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div>
+    <div class="row">${b('undo','↶ 復原')}${b('redo','↷ 重做')}${b('edit','✎ 改字')}${b('copy','複製')}${b('paste','貼上')}${b('del','刪除')}${b('rev','⇄ 反向')}${b('head','箭頭開／關')}<label class="sw2">字體 <input type="number" id="cfs" min="4" max="100" step="1" inputmode="numeric" placeholder="大小"></label>${b('fs:1','字大')}${b('fs:-1','字小')}${b('all','全選')}${b('space','↕ 插入空白')}${b('reset','還原原稿')}</div>
     <div class="row">底色：${FILLS.map(c => `<button data-c="fill:${c}" class="sw" style="background:${c}" aria-label="底色 ${c}"></button>`).join('')}${b('fill:','無色')}<label class="sw2">自選 <input type="color" id="cfill" value="#ffd966"></label></div>
     <div class="row">${b('headedit', headEdit ? '✔ 表頭編輯中（按此結束）' : '✎ 編輯表頭', headEdit ? 'pri' : '')}${headEdit ? b('add:head','＋表頭格') + '<span class="muted">拖右下角方塊可調寬度，右邊的欄和框會一起移。</span>' : ''}</div></details>` : ''}
     <div class="row">${C ? b('zoom:-1','－') + '<span id="czoom" style="min-width:44px;text-align:center"></span>' + b('zoom:1','＋') + b('fit','看全圖') : ''}${C ? b('big', big ? '✕ 結束放大' : '⛶ 放大畫面', 'pri') : ''}<span class="grow"></span>
@@ -936,6 +952,7 @@ function viewChart(){
     <input type="file" id="cfile" accept=".pdf,.xlsx,.json" hidden>`;
   if (!C) return;
   if ($('cfill')) $('cfill').onchange = e => chartAct('fill:' + e.target.value);
+  if ($('cfs')) $('cfs').onchange = e => chartAct('fsset:' + e.target.value);
   drawChart();
   const box = $('cbox'); [box.scrollLeft, box.scrollTop] = cpos;
   box.onscroll = () => { cpos = [box.scrollLeft, box.scrollTop]; stickHead(); };
@@ -1065,7 +1082,12 @@ async function chartAct(a){
     if (!esel) return say('請先點選一條箭頭線。');
     return chartChange(() => { const e = C.edges.find(e => e.id === esel); if (act === 'head') { if (e.nohead) delete e.nohead; else e.nohead = 1; } else { e.pts.reverse(); [e.a, e.b] = [e.b, e.a]; } });
   }
-  if (act === 'fs') return chartChange(() => C.nodes.filter(n => csel.has(n.id)).forEach(n => n.fs = Math.max(4, Math.min(40, (n.fs || 8) + +arg))));
+  if (act === 'fs' || act === 'fsset') {
+    if (!csel.size) return say('請先點一個框或表頭格子。');
+    if (act === 'fsset' && !(+arg > 0)) return drawChart();
+    /* 打了數字就照打的大小顯示，不再自動縮小 */
+    return chartChange(() => C.nodes.filter(n => csel.has(n.id)).forEach(n => { n.fs = Math.max(4, Math.min(100, act === 'fs' ? Math.round((n.fs || 8) + +arg) : +arg)); n.fixed = 1; }));
+  }
   if (act === 'zoom') return zoom(cz * (+arg > 0 ? 1.25 : .8));
   if (act === 'fit') {
     const box = $('cbox'), left = Math.min(...C.nodes.map(n => n.x), ...C.edges.flatMap(e => e.pts.map(p => p[0])));
@@ -1726,7 +1748,16 @@ document.addEventListener('click', async e => {
     store.cases.push(c); cur = c.id; sel = null; tab = 'record'; save(); render();
   }
   else if (d.act === 'del') {
-    if (await ask('刪除這個案件？刪掉無法復原。')) { store.cases = store.cases.filter(c => c.id !== cur); cur = null; tab = 'cases'; save(); render(); }
+    await binCase(cur);
+  }
+  else if (d.act === 'delcase') await binCase(d.id);
+  else if (d.act === 'undelete') { const c = store.cases.find(c => c.id === d.id); if (c) { c.deleted = ''; save(); render(); } }
+  else if (d.act === 'purge') {
+    if (await ask('永久刪除這個案件？刪掉無法復原。')) { store.cases = store.cases.filter(c => c.id !== d.id); save(); render(); }
+  }
+  else if (d.act === 'savecase') {
+    save(); const b = e.target.closest('button');
+    if (!saveFailed) { b.textContent = '✓ 已儲存'; setTimeout(() => b.textContent = '💾 儲存', 1500); }
   }
   else if (d.act === 'backup') download('接單流程備份_' + today() + '.json', JSON.stringify({app:'casevora-flow-backup', cases:store.cases, flow:F, chart:C || store.chart || undefined}), 'application/json');
   else if (d.act === 'restore') pick('backup');
