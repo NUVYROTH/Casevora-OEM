@@ -693,6 +693,7 @@ function fixHead(c){
   const top = headBottom(c), lost = new Set();
   c.nodes = c.nodes.filter(n => !(isHead(n) && n.w < 1 && !n.text));
   c.nodes.forEach(n => { if (isHead(n) || (n.x >= 0 && n.y >= top - 2)) return; n.x = Math.max(0, n.x); n.y = Math.max(top + 4, n.y); lost.add(n.id); });
+  straighten(c);
   if (lost.size) c.edges.forEach(e => { const a = c.nodes.find(n => n.id === e.a), b = c.nodes.find(n => n.id === e.b); if (a && b && (lost.has(e.a) || lost.has(e.b))) e.pts = route(a,b); });
   return c;
 }
@@ -778,9 +779,49 @@ function addSpace(y, d){
   C.nodes.forEach(n => { if (down.has(n.id)) n.y += d; });
 }
 
+/* 把箭頭上的小折角、微斜拉直（端點仍留在原本的框上） */
+function straighten(c, only){
+  const by = new Map(c.nodes.map(n => [n.id, n])), T = 16;
+  c.edges.forEach(e => {
+    if (only && e !== only) return;
+    let p = e.pts.map(q => [...q]);
+    const within = (n, ax, v) => !n || (ax ? v >= n.y+2 && v <= n.y+n.h-2 : v >= n.x+2 && v <= n.x+n.w-2);
+    for (let again = true, guard = 0; again && guard < 20; guard++) {
+      again = false;
+      p = p.filter((q,i) => !i || Math.abs(q[0]-p[i-1][0]) > .5 || Math.abs(q[1]-p[i-1][1]) > .5);
+      for (let k = 1; k < p.length-1; k++) {   /* 拿掉同一直線上的中間點 */
+        const a = p[k-1], q = p[k], b = p[k+1];
+        if ((Math.abs(a[0]-q[0]) < 1 && Math.abs(q[0]-b[0]) < 1) || (Math.abs(a[1]-q[1]) < 1 && Math.abs(q[1]-b[1]) < 1)) { p.splice(k,1); again = true; k--; }
+      }
+      for (let k = 0; k < p.length-1; k++) {
+        const a = p[k], b = p[k+1];
+        for (const ax of [0,1]) {   /* ax 0：拉成垂直（x 相同）；1：拉成水平 */
+          const off = Math.abs(a[ax]-b[ax]), len = Math.abs(a[1-ax]-b[1-ax]);
+          if (off < .05 || off > T) continue;
+          const jog = len < 1.5 && k > 0 && k+2 < p.length;   /* 兩段平行線中間的小台階 */
+          const slant = len > off*3 && len > 8;                /* 微斜的線 */
+          if (!jog && !slant) continue;
+          const group = (from, step, v) => { const g = []; for (let i = from; i >= 0 && i < p.length && Math.abs(p[i][ax]-v) < 1; i += step) g.push(i); return g; };
+          const tryMove = (g, v) => {
+            if (g.includes(0) && !within(by.get(e.a), ax, v)) return false;
+            if (g.includes(p.length-1) && !within(by.get(e.b), ax, v)) return false;
+            g.forEach(i => p[i][ax] = v); return true;
+          };
+          if (tryMove(group(k, -1, a[ax]), b[ax]) || tryMove(group(k+1, 1, b[ax]), a[ax])) { again = true; break; }
+        }
+        if (again) break;
+      }
+    }
+    if (p.length > 1) e.pts = p;
+  });
+  return c;
+}
+
 /* 兩框之間自動走直角線 */
 function route(a, b){
   const ac = [a.x+a.w/2, a.y+a.h/2], bc = [b.x+b.w/2, b.y+b.h/2];
+  if (Math.abs(ac[0]-bc[0]) < 16) ac[0] = bc[0] = (ac[0]+bc[0])/2;   /* 差一點點就直接拉直線 */
+  if (Math.abs(ac[1]-bc[1]) < 16) ac[1] = bc[1] = (ac[1]+bc[1])/2;
   if (b.y > a.y + a.h + 6) { const m = (a.y+a.h+b.y)/2; return Math.abs(ac[0]-bc[0]) < 2 ? [[ac[0],a.y+a.h],[ac[0],b.y]] : [[ac[0],a.y+a.h],[ac[0],m],[bc[0],m],[bc[0],b.y]]; }
   if (b.x > a.x + a.w + 6 || b.x + b.w < a.x - 6) {
     const right = b.x > a.x, sx = right ? a.x+a.w : a.x, tx = right ? b.x : b.x+b.w, m = (sx+tx)/2;
@@ -954,6 +995,17 @@ function chartPointer(svg){
       moved = true;
       if (mode === 'move') { dx = Math.max(dx, -Math.min(...start.map(s => s.x))); dy = Math.max(dy, (start.some(isHead) ? 0 : headBottom(C) + 4) - Math.min(...start.map(s => s.y))); }
       if (mode === 'move') {
+        if (start.length === 1 && !isHead(start[0])) {   /* 和相連的框快對齊時自動吸附，箭頭才會直 */
+          const s = start[0]; let bx = 8/Math.max(1,cz) + 4, by_ = bx, sx = null, sy = null;
+          edges0.forEach(o => {
+            const m = o.a === s.id ? N(o.b) : o.b === s.id ? N(o.a) : null; if (!m || m.id === s.id) return;
+            const ex = (m.x+m.w/2) - (s.x+s.w/2), ey = (m.y+m.h/2) - (s.y+s.h/2);
+            if (Math.abs(ex-dx) < bx) { bx = Math.abs(ex-dx); sx = ex; }
+            if (Math.abs(ey-dy) < by_) { by_ = Math.abs(ey-dy); sy = ey; }
+          });
+          if (sx !== null) dx = sx;
+          if (sy !== null) dy = sy;
+        }
         start.forEach(s => { const n = N(s.id); n.x = s.x+dx; n.y = s.y+dy; });
         C.edges = edges0.map(o => {
           const a = ids.has(o.a), b = ids.has(o.b);
@@ -1602,7 +1654,7 @@ async function importChart(file){
   drawChart();
   if (!validChart(c)) return say('在檔案裡找不到流程圖的框。\n支援：PDF（要是從 Excel、Word 等匯出的，不是掃描圖片）、Excel（.xlsx，框要是「圖案」）和本工具匯出的圖檔（.json）。');
   if (C && !await ask(`讀到 ${c.nodes.length} 個框、${c.edges.length} 條線，取代目前的流程圖？（可按復原救回）`)) return;
-  c.hv = 2;
+  c.hv = 2; straighten(c);
   if (SH.on && JSON.stringify(c).length > 250000) return say('這張圖太大，超過共用資料的上限。');
   if (!C) { C = c; saveChart(); return render(); }
   chartChange(() => { C = c; csel.clear(); esel = null; });
